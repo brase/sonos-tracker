@@ -1,0 +1,8 @@
+{
+  "database": "tracking.sqlite",
+  "catalog": "catalog.json",
+  "status": "status.json",
+  "logDirectory": "logs",
+  "adapterId": "ADAPTER-ID AUS SONOS-WORKER INTERFACES",
+  "autoResumePlayers": []
+}

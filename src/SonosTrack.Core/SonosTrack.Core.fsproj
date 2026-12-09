@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Domain.fs" />
+    <Compile Include="XmlParsing.fs" />
+    <Compile Include="Discovery.fs" />
+    <Compile Include="DeviceDescription.fs" />
+    <Compile Include="SoapClient.fs" />
+    <Compile Include="Topology.fs" />
+    <Compile Include="SourceResolver.fs" />
+    <Compile Include="Metadata.fs" />
+    <Compile Include="AvTransport.fs" />
+    <Compile Include="Queue.fs" />
+    <Compile Include="Snapshot.fs" />
+  </ItemGroup>
+</Project>

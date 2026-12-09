@@ -1,0 +1,19 @@
+<ZoneGroupState>
+  <ZoneGroups>
+    <ZoneGroup ID="stereo" Coordinator="RINCON_A">
+      <ZoneGroupMember UUID="RINCON_A" ZoneName="Wohnzimmer" Location="http://192.0.2.1:1500/device.xml" ChannelMapSet="RINCON_A:LF,LF;RINCON_B:RF,RF" />
+      <ZoneGroupMember UUID="RINCON_B" ZoneName="Wohnzimmer" Location="http://192.0.2.2:1500/device.xml" Invisible="1" ChannelMapSet="RINCON_A:LF,LF;RINCON_B:RF,RF" />
+      <ZoneGroupMember UUID="RINCON_C" ZoneName="Kueche" Location="http://192.0.2.3:1500/device.xml" />
+    </ZoneGroup>
+    <ZoneGroup ID="theater" Coordinator="RINCON_D">
+      <ZoneGroupMember UUID="RINCON_D" ZoneName="TV" Location="http://192.0.2.4:1500/device.xml" HTSatChanMapSet="RINCON_D:LF,RF;RINCON_E:LR;RINCON_F:RR">
+        <Satellite UUID="RINCON_E" ZoneName="Links" Location="http://192.0.2.5:1500/device.xml" Invisible="1" />
+        <Satellite UUID="RINCON_F" ZoneName="Rechts" Location="http://192.0.2.6:1500/device.xml" Invisible="1" />
+      </ZoneGroupMember>
+    </ZoneGroup>
+    <ZoneGroup ID="network" Coordinator="RINCON_D">
+      <ZoneGroupMember UUID="RINCON_G" ZoneName="Bridge" Location="http://192.0.2.7:1500/device.xml" IsZoneBridge="1" Invisible="1" />
+    </ZoneGroup>
+  </ZoneGroups>
+  <VanishedDevices><Device UUID="RINCON_OLD" /></VanishedDevices>
+</ZoneGroupState>

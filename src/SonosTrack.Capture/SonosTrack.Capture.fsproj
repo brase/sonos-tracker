@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="CatalogCache.fs" />
+    <Compile Include="Capture.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SonosTrack.Identity/SonosTrack.Identity.fsproj" />
+    <ProjectReference Include="../SonosTrack.Storage/SonosTrack.Storage.fsproj" />
+  </ItemGroup>
+</Project>

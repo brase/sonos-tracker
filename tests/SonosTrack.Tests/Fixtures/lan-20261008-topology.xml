@@ -1,0 +1,14 @@
+<ZoneGroupState>
+  <ZoneGroups>
+    <ZoneGroup Coordinator="RINCON_ANON01" ID="group-1">
+      <ZoneGroupMember UUID="RINCON_ANON01" Location="http://192.0.2.1:1400/xml/device_description.xml" ZoneName="Raum 1" />
+      <ZoneGroupMember UUID="RINCON_ANON04" Location="http://192.0.2.4:1400/xml/device_description.xml" ZoneName="Raum 4" />
+    </ZoneGroup>
+    <ZoneGroup Coordinator="RINCON_ANON02" ID="group-2">
+      <ZoneGroupMember UUID="RINCON_ANON02" Location="http://192.0.2.2:1400/xml/device_description.xml" ZoneName="Raum 2" />
+    </ZoneGroup>
+    <ZoneGroup Coordinator="RINCON_ANON03" ID="group-3">
+      <ZoneGroupMember UUID="RINCON_ANON03" Location="http://192.0.2.3:1400/xml/device_description.xml" ZoneName="Raum 3" />
+    </ZoneGroup>
+  </ZoneGroups>
+</ZoneGroupState>

@@ -1,0 +1,12 @@
+<Solution>
+  <Project Path="src/SonosTrack.Core/SonosTrack.Core.fsproj" />
+  <Project Path="src/SonosTrack.Tracking/SonosTrack.Tracking.fsproj" />
+  <Project Path="src/SonosTrack.Storage/SonosTrack.Storage.fsproj" />
+  <Project Path="src/SonosTrack.Identity/SonosTrack.Identity.fsproj" />
+  <Project Path="src/SonosTrack.Capture/SonosTrack.Capture.fsproj" />
+  <Project Path="src/SonosTrack.Worker/SonosTrack.Worker.fsproj" />
+  <Project Path="tools/LiveProbe/LiveProbe.fsproj" />
+  <Project Path="tools/StorageProbe/StorageProbe.fsproj" />
+  <Project Path="src/SonosTrack/SonosTrack.fsproj" />
+  <Project Path="tests/SonosTrack.Tests/SonosTrack.Tests.fsproj" />
+</Solution>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="TrackingDomain.fs" />
+    <Compile Include="Observation.fs" />
+    <Compile Include="Tracking.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SonosTrack.Core/SonosTrack.Core.fsproj" />
+  </ItemGroup>
+</Project>

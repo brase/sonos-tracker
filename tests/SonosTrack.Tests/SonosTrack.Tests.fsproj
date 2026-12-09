@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="DiscoveryTests.fs" />
+    <Compile Include="DeviceDescriptionTests.fs" />
+    <Compile Include="SoapTests.fs" />
+    <Compile Include="MetadataTests.fs" />
+    <Compile Include="SourceResolverTests.fs" />
+    <Compile Include="AvTransportTests.fs" />
+    <Compile Include="TopologyTests.fs" />
+    <Compile Include="GroupSnapshotTests.fs" />
+    <Compile Include="SnapshotTests.fs" />
+    <Compile Include="CliTests.fs" />
+    <Compile Include="OutputTests.fs" />
+    <Compile Include="IdentityDiagnosticsTests.fs" />
+    <Compile Include="ObservationTests.fs" />
+    <Compile Include="TrackingTests.fs" />
+    <Compile Include="StorageTests.fs" />
+    <Compile Include="DeezerTests.fs" />
+    <Compile Include="WorkerTests.fs" />
+    <Compile Include="ResumeTests.fs" />
+    <Compile Include="AutomaticResumeTests.fs" />
+    <None Include="Fixtures/*.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <ProjectReference Include="../../src/SonosTrack/SonosTrack.fsproj" />
+    <ProjectReference Include="../../src/SonosTrack.Core/SonosTrack.Core.fsproj" />
+    <ProjectReference Include="../../src/SonosTrack.Tracking/SonosTrack.Tracking.fsproj" />
+    <ProjectReference Include="../../src/SonosTrack.Storage/SonosTrack.Storage.fsproj" />
+    <ProjectReference Include="../../src/SonosTrack.Identity/SonosTrack.Identity.fsproj" />
+    <ProjectReference Include="../../src/SonosTrack.Capture/SonosTrack.Capture.fsproj" />
+    <ProjectReference Include="../../src/SonosTrack.Worker/SonosTrack.Worker.fsproj" />
+    <ProjectReference Include="../../tools/StorageProbe/StorageProbe.fsproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

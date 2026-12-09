@@ -84,7 +84,7 @@ module ResumeTests =
         let! result = Resume.execute trace.Add TimeProvider.System true "A" target sources ct
         Assert.Equal("ready", result.Status)
         Assert.Equal(12, result.QueuePosition.Value)
-        Assert.Contains(trace, fun line -> line.Contains("Queue-Position 12"))
+        Assert.Contains(trace, fun line -> line.Contains("queue position 12"))
         Assert.Empty seeks
         Assert.Empty plays
     }
@@ -98,8 +98,8 @@ module ResumeTests =
         Assert.Equal(1, result.SeekAttempts)
         Assert.Equal<int list>([12], List.ofSeq seeks)
         Assert.Empty plays
-        Assert.Single(trace |> Seq.filter (fun line -> line.StartsWith("Sende Seek"))) |> ignore
-        Assert.Contains(trace, fun line -> line.Contains("Zeitlimit bei Seek"))
+        Assert.Single(trace |> Seq.filter (fun line -> line.StartsWith("Sending Seek"))) |> ignore
+        Assert.Contains(trace, fun line -> line.Contains("Timed out waiting for Seek"))
     }
 
     [<Theory>]

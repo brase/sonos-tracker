@@ -17,7 +17,7 @@ module AvTransport =
         | Some "TRANSITIONING" -> Ok Transitioning
         | Some "NO_MEDIA_PRESENT" -> Ok NoMedia
         | Some raw -> Ok(UnknownState raw)
-        | None -> Error(InvalidResponse "GetTransportInfo: CurrentTransportState fehlt.")
+        | None -> Error(InvalidResponse "GetTransportInfo: Missing CurrentTransportState.")
 
     let private parseTime (value: string) =
         let number (value: string) =
@@ -35,7 +35,7 @@ module AvTransport =
 
     let parsePosition (response: XElement) =
         if isNull (response.Element(XName.Get "Track")) then
-            Error(InvalidResponse "GetPositionInfo: Track fehlt.")
+            Error(InvalidResponse "GetPositionInfo: Missing Track.")
         else
             let queue = read "Track" response |> Option.bind Metadata.positiveNumber
             let uri = read "TrackURI" response
@@ -44,7 +44,7 @@ module AvTransport =
             let metadata, warnings =
                 match read "TrackMetaData" response |> Option.defaultValue "" |> Metadata.parse with
                 | Ok value -> value, []
-                | Error _ -> None, [ "TrackMetaData: ungueltiges DIDL-Lite; Metadaten unvollstaendig." ]
+                | Error _ -> None, [ "TrackMetaData: Invalid DIDL-Lite. Metadata is incomplete." ]
             let hasTime = [ position; duration ] |> List.exists (Option.exists (fun time -> time > TimeSpan.Zero))
             if metadata.IsNone && queue.IsNone && uri.IsNone && not hasTime && warnings.IsEmpty then Ok(None, [])
             else
@@ -77,7 +77,7 @@ module AvTransport =
         return result |> Result.bind (fun response ->
             match read "CurrentURI" response with
             | Some uri -> Ok uri
-            | None -> Error(Unsupported "Keine aktive Transport-URI."))
+            | None -> Error(Unsupported "No active transport URI."))
     }
 
     let seekTrack client timeout endpoint (position: int) ct = task {

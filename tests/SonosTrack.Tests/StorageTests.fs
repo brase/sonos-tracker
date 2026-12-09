@@ -41,6 +41,24 @@ module StorageTests =
         Assert.Equal("wal", scalar db.Path "PRAGMA journal_mode" |> string)
         Assert.Empty(Database.listProgress db.Path |> unwrap)
 
+    [<Theory>]
+    [<InlineData("Unbekannt", "Unknown")>]
+    [<InlineData("Lokale Bibliothek", "Local library")>]
+    let legacySourceKindsAreReadInEnglish legacyKind expectedKind =
+        use db = new TestDatabase()
+        let observation =
+            { single "1" 0 with
+                Metadata = Some {
+                    Album = Some "Example album"; Title = Some "Example track"; Artists = []
+                    AlbumTrackNumber = None; QueuePosition = Some 1
+                    Source = { Kind = legacyKind; ServiceName = None } } }
+        do
+            use writer = openWriter db.Path
+            apply writer [ observation ] |> ignore
+        let saved = Database.listProgress db.Path |> unwrap |> List.exactlyOne
+        let kind = saved.Event.Metadata |> Option.map (fun metadata -> metadata.Source.Kind)
+        Assert.Equal(Some expectedKind, kind)
+
     [<Fact>]
     let ``chapter changes survive closing and reopening including backward jumps`` () =
         use db = new TestDatabase()

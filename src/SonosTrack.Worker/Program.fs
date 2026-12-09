@@ -64,8 +64,8 @@ module Program =
         2
 
     let private help () =
-        Console.WriteLine "sonos-worker interfaces | (validate | run | status) --config DATEI"
-        Console.WriteLine "sonos-worker (resume | resume-check) --config DATEI --player GERÄTE-ID --album DEEZER-ALBUM-ID [--debug]"
+        Console.WriteLine "sonos-worker interfaces | (validate | run | status) --config FILE"
+        Console.WriteLine "sonos-worker (resume | resume-check) --config FILE --player DEVICE-ID --album DEEZER-ALBUM-ID [--debug]"
 
     let private resume checkOnly path (player: string) album debug =
         let timer = Stopwatch.StartNew()
@@ -75,22 +75,22 @@ module Program =
                 with :? IOException | :? ObjectDisposedException -> ()
         match Configuration.load path, Resume.parseId album with
         | Error message, _ -> invalid message
-        | _, None -> invalid "Eine positive Deezer-Album-ID wird benötigt."
+        | _, None -> invalid "A positive Deezer album ID is required."
         | Ok _, Some _ when String.IsNullOrWhiteSpace player || Identity.normalize player = "" ->
-            invalid "Eine Sonos-Geräte-ID wird benötigt."
+            invalid "A Sonos device ID is required."
         | Ok config, Some albumId ->
             match Configuration.validateAdapter config (Adapters.list ()) with
             | Error message -> invalid message
-            | Ok (Error _) -> Console.Error.WriteLine "Der gewählte LAN-Adapter ist zurzeit nicht verfügbar."; 4
+            | Ok (Error _) -> Console.Error.WriteLine "The selected LAN adapter is currently unavailable."; 4
             | Ok (Ok address) ->
-                let mode = if checkOnly then "rein lesend" else "Fortsetzen"
-                trace $"Modus: {mode}. LAN-Adapter bereit. Zeitbudget: {config.CaptureBudget.TotalSeconds}s."
+                let mode = if checkOnly then "read-only" else "resume"
+                trace $"Mode: {mode}. LAN adapter ready. Time budget: {config.CaptureBudget.TotalSeconds}s."
                 use stop = new CancellationTokenSource(config.CaptureBudget)
                 let cancel = ConsoleCancelEventHandler(fun _ args -> args.Cancel <- true; stop.Cancel())
                 Console.CancelKeyPress.AddHandler cancel
                 try
                     let result = Resume.run trace config address (Identity.normalize player) albumId checkOnly stop.Token
-                    trace $"Ergebnis: {result.Status}. Seek-Versuche: {result.SeekAttempts}. Play-Versuche: {result.PlayAttempts}. {result.Message}"
+                    trace $"Result: {result.Status}. Seek attempts: {result.SeekAttempts}. Play attempts: {result.PlayAttempts}. {result.Message}"
                     Console.WriteLine(JsonSerializer.Serialize(result, Configuration.json))
                     match result.Status with
                     | "resumed" | "ready" | "already_selected" -> 0
@@ -121,8 +121,8 @@ module Program =
                     | Error message -> invalid message
                     | Ok outcome when command = "validate" ->
                         match outcome with
-                        | Ok address -> Console.WriteLine("Konfiguration gültig. Aktuelle IPv4-Adresse: " + string address)
-                        | Error _ -> Console.WriteLine "Konfiguration gültig. Der gewählte Adapter ist zurzeit nicht verfügbar."
+                        | Ok address -> Console.WriteLine("Configuration is valid. Current IPv4 address: " + string address)
+                        | Error _ -> Console.WriteLine "Configuration is valid. The selected adapter is currently unavailable."
                         0
                     | Ok _ -> (run config).GetAwaiter().GetResult()
             | _ -> help (); 2

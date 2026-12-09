@@ -12,7 +12,7 @@ module Queue =
     let private pageSize = 100
     let private maxEntries = 10000
     let private didl = XNamespace.Get "urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"
-    let private error = Error(InvalidResponse "Browse Q:0: Warteschlange unvollständig, mehrdeutig oder zu groß.")
+    let private error = Error(InvalidResponse "Browse Q:0: The queue is incomplete, ambiguous, or too large.")
     let private format (value: int) = value.ToString(CultureInfo.InvariantCulture)
 
     let private parsePage start (response: XElement) =

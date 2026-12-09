@@ -46,12 +46,12 @@ module Resume =
         | Error error ->
             let reason =
                 match error with
-                | ReadError.Timeout action -> $"Zeitlimit bei {action}."
+                | ReadError.Timeout action -> $"Timed out waiting for {action}."
                 | NetworkError message | InvalidResponse message | Unsupported message | TopologyUnavailable message -> message
                 | SoapFault(code, _) ->
                     match Int32.TryParse(code, NumberStyles.None, CultureInfo.InvariantCulture) with
-                    | true, number -> $"UPnP-Fehler {number}."
-                    | _ -> "UPnP-Fehler ohne numerischen Code."
+                    | true, number -> $"UPnP error {number}."
+                    | _ -> "UPnP error without a numeric code."
             trace $"{operation}: {reason}"
 
     let parseId (value: string) =
@@ -74,8 +74,8 @@ module Resume =
                 if ids.Contains target.TrackId then Some(entry.Position, ids.Count) else None)
         match matches with
         | [position, 1] -> Ok position
-        | [] -> Error "Der gespeicherte Deezer-Titel dieser Albumausgabe fehlt in der aktiven Warteschlange."
-        | _ -> Error "Der gespeicherte Deezer-Titel ist in der Warteschlange mehrdeutig."
+        | [] -> Error "The saved Deezer track for this album edition is missing from the active queue."
+        | _ -> Error "The saved Deezer track could not be matched to a unique queue entry."
 
     let private selected snapshot =
         match snapshot.Track.QueuePosition, snapshot.Track.TrackUri with
@@ -105,11 +105,11 @@ module Resume =
         let! started = sources.Play ct
         let sent = { sent with PlayAttempts = 1 }
         match started with
-        | Ok () -> return { sent with Status = "resumed"; Message = "Gespeichertes Kapitel gewählt. Sonos hat Play bestätigt." }
+        | Ok () -> return { sent with Status = "resumed"; Message = "Selected the saved chapter. Sonos acknowledged Play." }
         | Error(SoapFault(code, _)) ->
-            return { sent with Status = "selected"; Message = $"Kapitel gewählt. Sonos hat Play abgewiesen (UPnP {code})." }
+            return { sent with Status = "selected"; Message = $"Selected the chapter. Sonos rejected Play (UPnP {code})." }
         | Error _ ->
-            return { sent with Status = "uncertain"; Message = "Kapitel gewählt. Ausgang von Play unklar." }
+            return { sent with Status = "uncertain"; Message = "Selected the chapter. The result of Play is uncertain." }
     }
 
     let private completeSeek sources previous position sent (ct: CancellationToken) confirmed =
@@ -117,13 +117,13 @@ module Resume =
         | Ok current when current.Queue = previous.Queue && current.Services = previous.Services
                           && selected current = Some position ->
             if current.State = Playing then
-                Task.FromResult { sent with Status = "resumed"; Message = "Gespeichertes Kapitel gewählt und Wiedergabe bestätigt." }
+                Task.FromResult { sent with Status = "resumed"; Message = "Selected the saved chapter and confirmed playback." }
             elif (current.State = Paused || current.State = Stopped) && previous.State <> Playing && not ct.IsCancellationRequested then
                 startPlayback sources sent ct
             else
-                Task.FromResult { sent with Status = "selected"; Message = "Gespeichertes Kapitel gewählt. Die Wiedergabe ist derzeit inaktiv." }
+                Task.FromResult { sent with Status = "selected"; Message = "Selected the saved chapter. Playback is inactive." }
         | _ ->
-            Task.FromResult { sent with Status = "uncertain"; Message = "Sonos hat den Sprung angenommen. Die Zielauswahl konnte nicht bestätigt werden." }
+            Task.FromResult { sent with Status = "uncertain"; Message = "Sonos accepted the skip. The target selection could not be confirmed." }
 
     let private confirmSeek trace (sources: ResumeSources) previous position (ct: CancellationToken) =
         let rec confirm remaining = task {
@@ -135,60 +135,60 @@ module Resume =
                 | Ok current when current.State = Transitioning && remaining > 0
                                   && current.Queue = previous.Queue && current.Services = previous.Services
                                   && (selected current |> Option.forall (fun index -> index = position || selected previous = Some index)) ->
-                    trace "Sonos meldet noch einen Titelwechsel. Leseabfrage wird wiederholt."
+                    trace "Sonos is still changing tracks. Checking again."
                     return! confirm (remaining - 1)
-                | Ok { State = Transitioning } -> return Error "Sonos wechselt noch den Titel."
+                | Ok { State = Transitioning } -> return Error "Sonos is still changing tracks."
                 | _ -> return result
             with :? OperationCanceledException ->
-                return Error "Zeitlimit oder Abbruch bei der Nachprüfung."
+                return Error "The follow-up check timed out or was canceled."
         }
         confirm 3
 
     let private executeGuarded trace (clock: TimeProvider) checkOnly coordinatorId (target: ResumeTarget) (sources: ResumeSources) guard ct = task {
         let outcome = { report target.AlbumId with CoordinatorId = coordinatorId; TrackId = Nullable target.TrackId }
-        trace "Lese aktive Warteschlange und Wiedergabe."
+        trace "Reading the active queue and playback state."
         let! initial = sources.Read ct
         match initial |> Result.bind (fun snapshot -> targetPosition target snapshot |> Result.map (fun position -> snapshot, position)) with
         | Error message -> return { outcome with Message = message }
         | Ok (before, _) when not (guard before) ->
-            return { outcome with Message = "Der erkannte Albumstart ist nicht mehr aktuell." }
+            return { outcome with Message = "The detected album start is no longer current." }
         | Ok (before, position) ->
-            trace $"Gespeicherte Track-ID {target.TrackId} gehört zu Queue-Position {position}."
+            trace $"Saved track ID {target.TrackId} matches queue position {position}."
             let outcome = { outcome with QueuePosition = Nullable position }
             if before.State = Transitioning || (selected before |> Option.isNone) then
-                return { outcome with Message = "Der aktuelle Sonos-Titel lässt sich seiner Queue-Position nicht eindeutig zuordnen." }
+                return { outcome with Message = "The current Sonos track could not be matched to its queue position." }
             else
-                trace "Prüfe Warteschlange, Wiedergabe und Gruppierung erneut."
+                trace "Rechecking the queue, playback, and group membership."
                 let! verified = sources.Read ct
                 match verified with
                 | Error message -> return { outcome with Message = message }
                 | Ok after when not (guard after) ->
-                    return { outcome with Message = "Der erkannte Albumstart ist nicht mehr aktuell." }
+                    return { outcome with Message = "The detected album start is no longer current." }
                 | Ok after when after.Queue <> before.Queue || after.Services <> before.Services ->
-                    return { outcome with Message = "Warteschlange oder Deezer-Dienst hat sich während der Prüfung geändert." }
+                    return { outcome with Message = "The queue or Deezer service changed during verification." }
                 | Ok after when not (sameSelection clock before after) ->
-                    return { outcome with Message = "Die aktuelle Wiedergabe hat sich während der Prüfung geändert." }
+                    return { outcome with Message = "Playback changed during verification." }
                 | Ok _ when ct.IsCancellationRequested ->
-                    return { outcome with Message = "Zeitlimit oder Abbruch vor dem Sprung." }
+                    return { outcome with Message = "The request timed out or was canceled before the skip." }
                 | Ok _ when checkOnly ->
-                    return { outcome with Status = "ready"; Message = "Deezer-Titel und Position in der aktiven Warteschlange bestätigt." }
+                    return { outcome with Status = "ready"; Message = "Verified the Deezer track and its position in the active queue." }
                 | Ok after when selected after = Some position ->
-                    return { outcome with Status = "already_selected"; Message = "Das gespeicherte Kapitel ist bereits ausgewählt." }
+                    return { outcome with Status = "already_selected"; Message = "The saved chapter is already selected." }
                 | Ok after ->
-                    trace $"Sende Seek TRACK_NR {position}."
+                    trace $"Sending Seek TRACK_NR {position}."
                     let! jumped = sources.Seek position ct
                     traceFailure trace "Seek" jumped
                     let sent = { outcome with SeekAttempts = 1 }
                     match jumped with
                     | Error(SoapFault(code, _)) ->
-                        return { sent with Message = $"Sonos hat den Kapitelsprung abgewiesen (UPnP {code})." }
+                        return { sent with Message = $"Sonos rejected the chapter skip (UPnP {code})." }
                     | Error _ ->
-                        return { sent with Status = "uncertain"; Message = "Ausgang des Kapitelsprungs unklar. Der Auftrag ist beendet." }
+                        return { sent with Status = "uncertain"; Message = "The result of the chapter skip is uncertain. The request has ended." }
                     | Ok () ->
-                        trace "Seek bestätigt. Prüfe, welcher Titel danach ausgewählt ist."
+                        trace "Sonos acknowledged Seek. Checking which track is selected."
                         let! confirmed = confirmSeek trace sources after position ct
                         match confirmed with
-                        | Error message -> trace $"Nachprüfung: {message}"
+                        | Error message -> trace $"Follow-up check: {message}"
                         | Ok _ -> ()
                         return! completeSeek sources after position sent ct confirmed
     }
@@ -217,7 +217,7 @@ module Resume =
         | Ok Transitioning, track ->
             let selectedTrack = track |> Result.toOption |> Option.flatten |> Option.defaultValue Metadata.emptyTrack
             result Transitioning selectedTrack
-        | _ -> Error "Sonos meldet derzeit keine stabil ausgewählte Wiedergabe."
+        | _ -> Error "Sonos is not reporting a stable playback selection."
 
     let private readSources trace client timeout (room: SonosPlayer) (coordinator: SonosPlayer) group avTransport contentDirectory =
         let read ct = task {
@@ -225,17 +225,17 @@ module Resume =
             traceFailure trace "Browse Q:0" queue
             let! media = AvTransport.readMediaUri client timeout avTransport ct
             traceFailure trace "GetMediaInfo" media
-            queue |> Result.iter (fun value -> trace $"Warteschlange: {value.Entries.Length} Einträge, Update-ID {value.UpdateId}.")
-            media |> Result.iter (fun uri -> trace $"Lokale Queue als aktive Quelle: {activeQueue coordinator.Id uri}.")
+            queue |> Result.iter (fun value -> trace $"Queue: {value.Entries.Length} entries, update ID {value.UpdateId}.")
+            media |> Result.iter (fun uri -> trace $"Local queue is the active source: {activeQueue coordinator.Id uri}.")
             match queue, media with
-            | Error _, _ -> return Error "Die lokale Sonos-Warteschlange konnte nicht vollständig gelesen werden."
-            | _, Error _ -> return Error "Die aktive Sonos-Quelle konnte nicht bestätigt werden."
+            | Error _, _ -> return Error "The local Sonos queue could not be read in full."
+            | _, Error _ -> return Error "The active Sonos source could not be confirmed."
             | Ok _, Ok uri when not (activeQueue coordinator.Id uri) ->
-                return Error "Die lokale Sonos-Warteschlange ist nicht die aktive Quelle."
+                return Error "The local Sonos queue is inactive."
             | Ok queue, Ok _ ->
                 let! services = MusicServices.read client timeout coordinator ct
-                trace $"Vom Koordinator gemeldete Deezer-Dienstkennungen: {services.Count}."
-                if services.IsEmpty then return Error "Der Gruppenkoordinator meldet keinen verifizierbaren Deezer-Dienst."
+                trace $"Deezer service IDs advertised by the coordinator: {services.Count}."
+                if services.IsEmpty then return Error "The group coordinator does not advertise a verifiable Deezer service."
                 else
                     let! playback = AvTransport.readPlayer client timeout coordinator ct
                     let timestamp = TimeProvider.System.GetTimestamp()
@@ -243,22 +243,22 @@ module Resume =
                     traceFailure trace "GetPositionInfo" playback.Track
                     let state =
                         match playback.State with
-                        | Ok(UnknownState _) -> "unbekannt"
+                        | Ok(UnknownState _) -> "unknown"
                         | Ok known -> string known
                         | Error _ -> "-"
                     playback.Track |> Result.iter (Option.iter (fun track ->
                         let show value = value |> Option.map string |> Option.defaultValue "-"
                         let id = Deezer.candidate services track |> show
-                        trace $"Wiedergabe: Status={state}, Queue-Position={show track.QueuePosition}, Deezer-Track-ID={id}, Zeit={show track.Position}."))
+                        trace $"Playback: state={state}, queue position={show track.QueuePosition}, Deezer track ID={id}, position={show track.Position}."))
                     let! topology = Topology.read client timeout coordinator ct
-                    traceFailure trace "Gruppierung am Koordinator" topology
+                    traceFailure trace "Group membership from the coordinator" topology
                     let! fromRoom =
                         if room.Id = coordinator.Id then Task.FromResult topology
                         else Topology.read client timeout room ct
-                    if room.Id <> coordinator.Id then traceFailure trace "Gruppierung am gewählten Gerät" fromRoom
+                    if room.Id <> coordinator.Id then traceFailure trace "Group membership from the selected device" fromRoom
                     let confirms groups = groups |> Result.toOption |> Option.bind (groupFor room.Id) |> Option.exists (sameGroup group)
                     if not (confirms topology && confirms fromRoom) then
-                        return Error "Gruppenzuordnung oder Koordinator hat sich geändert oder ist nicht mehr bestätigbar."
+                        return Error "Group membership or the coordinator changed or could no longer be confirmed."
                     else
                         return snapshot queue services timestamp playback
         }
@@ -268,7 +268,7 @@ module Resume =
             return! AvTransport.seekTrack control timeout avTransport position ct
         }
         let play ct = task {
-            trace "Sende Play nach bestätigter Zielauswahl."
+            trace "Sending Play after confirming the target track."
             use control = makeClient ()
             let! result = AvTransport.play control timeout avTransport ct
             traceFailure trace "Play" result
@@ -281,16 +281,16 @@ module Resume =
             memberInfo.Id = group.CoordinatorId && memberInfo.Role = RegularPlayer) with
         | Some { Location = Some location } ->
             let! coordinator = DeviceDescription.load client timeout { Location = location; Usn = Some group.CoordinatorId } ct
-            traceFailure trace "Gerätebeschreibung des Koordinators" coordinator
+            traceFailure trace "Coordinator device description" coordinator
             match coordinator with
             | Ok player when player.Id = group.CoordinatorId ->
                 let! directory = DeviceDescription.readService client timeout "urn:schemas-upnp-org:service:ContentDirectory:1" player ct
                 match player.AvTransport, directory with
                 | Some transport, Some directory when transport.ControlUrl.Host = player.DescriptionUrl.Host && transport.ControlUrl.UserInfo = "" ->
                     return Ok(readSources trace client timeout room player group transport directory)
-                | _ -> return Error "AVTransport oder ContentDirectory ist am Koordinator nicht verfügbar."
-            | _ -> return Error "Der Sonos-Gruppenkoordinator konnte nicht bestätigt werden."
-        | _ -> return Error "Die Gruppe meldet keinen eindeutig adressierbaren Koordinator."
+                | _ -> return Error "AVTransport or ContentDirectory is unavailable on the coordinator."
+            | _ -> return Error "The Sonos group coordinator could not be confirmed."
+        | _ -> return Error "The group did not report a unique, addressable coordinator."
     }
 
     let private withGroupLock coordinatorId run busy =
@@ -322,15 +322,15 @@ module Resume =
             | Ok sources -> return! executeGuarded trace clock false group.CoordinatorId target sources guard ct
         }
         withGroupLock group.CoordinatorId (fun () -> work().GetAwaiter().GetResult())
-            { outcome with Status = "busy"; Message = "Für diese Sonos-Gruppe läuft bereits ein Fortsetzen-Auftrag." }
+            { outcome with Status = "busy"; Message = "A resume request is already in progress for this Sonos group." }
 
     let run trace (config: Configuration) address (playerId: string) albumId checkOnly ct =
         let outcome = report albumId
         let album = albumId.ToString(CultureInfo.InvariantCulture)
         let options = { CommandTimeoutSeconds = config.SqliteTimeout }
-        trace $"Lese den gespeicherten Stand für Deezer-Album-ID {albumId} aus SQLite."
+        trace $"Reading saved progress from SQLite for Deezer album ID {albumId}."
         match Database.albumProgress options config.Database "deezer" album with
-        | Error failure -> { outcome with Message = $"Der gespeicherte Fortschritt ist nicht lesbar ({failure})." }
+        | Error failure -> { outcome with Message = $"Saved progress is unreadable ({failure})." }
         | Ok saved ->
             let trackId =
                 saved |> Option.bind (fun event ->
@@ -339,33 +339,33 @@ module Resume =
                         let scope, track = event.Identity |> ContentIdentity.track |> ContentKey.parts
                         if scope = "deezer" then parseId track else None)
             match trackId with
-            | None -> { outcome with Message = "Für diese Deezer-Album-ID liegt kein verifizierter Fortschritt vor." }
+            | None -> { outcome with Message = "There is no verified progress for this Deezer album ID." }
             | Some trackId ->
                 saved |> Option.iter (fun event ->
-                    trace $"Gespeichert: Deezer-Track-ID {trackId}, Ereignis {event.Sequence}, beobachtet um {event.ObservedAtUtc:O}.")
+                    trace $"Saved Deezer track ID {trackId}, event {event.Sequence}, observed at {event.ObservedAtUtc:O}.")
                 use client = makeClient ()
                 let findGroup = task {
-                    trace $"Suche Sonos-Gerät {playerId}. SSDP-Suchfenster: {config.DiscoveryWindow.TotalSeconds}s."
+                    trace $"Discovering Sonos device {playerId}. SSDP discovery window: {config.DiscoveryWindow.TotalSeconds}s."
                     let! inventory =
                         Snapshot.inventoryWith Discovery.discover (DeviceDescription.load client config.LanTimeout)
                             [address] config.DiscoveryWindow ct
                     let loaded = inventory.Devices |> List.sumBy (fun device -> if Result.isOk device.Player then 1 else 0)
-                    trace $"SSDP: {inventory.Devices.Length} Geräteantworten, {loaded} Gerätebeschreibungen bestätigt."
+                    trace $"SSDP: {inventory.Devices.Length} device responses, {loaded} device descriptions verified."
                     match inventory.Devices |> List.tryPick (fun device ->
                         device.Player |> Result.toOption |> Option.filter (fun player -> player.Id = playerId)) with
-                    | None -> return Error "Das angegebene Sonos-Gerät wurde im LAN nicht gefunden."
+                    | None -> return Error "The specified Sonos device was not found on the LAN."
                     | Some room ->
                         let! topology = Topology.read client config.LanTimeout room ct
-                        traceFailure trace "Gruppierung am gewählten Gerät" topology
+                        traceFailure trace "Group membership from the selected device" topology
                         match topology |> Result.toOption |> Option.bind (groupFor room.Id) with
                         | Some group -> return Ok(room, group)
-                        | None -> return Error "Die Gruppenzuordnung des angegebenen Sonos-Geräts konnte nicht bestätigt werden."
+                        | None -> return Error "Group membership for the specified Sonos device could not be confirmed."
                 }
                 let outcome = { outcome with TrackId = Nullable trackId }
                 match findGroup.GetAwaiter().GetResult() with
                 | Error message -> { outcome with Message = message }
                 | Ok (room, group) ->
-                    trace $"Koordinator der gewählten Gruppe: {group.CoordinatorId}."
+                    trace $"Selected group coordinator: {group.CoordinatorId}."
                     let outcome = { outcome with CoordinatorId = group.CoordinatorId }
                     let work () = task {
                         let! sources = prepare trace client config.LanTimeout room group ct
@@ -376,4 +376,4 @@ module Resume =
                     if checkOnly then work().GetAwaiter().GetResult()
                     else
                         withGroupLock group.CoordinatorId (fun () -> work().GetAwaiter().GetResult())
-                            { outcome with Status = "busy"; Message = "Für diese Sonos-Gruppe läuft bereits ein Fortsetzen-Auftrag." }
+                            { outcome with Status = "busy"; Message = "A resume request is already in progress for this Sonos group." }

@@ -78,8 +78,8 @@ module CliTests =
         let code = Output.inventory stdout stderr true (inventory [ result(Ok last); result(Ok first) ] [] false)
         Assert.Equal(0, code)
         Assert.True(stdout.ToString().IndexOf("ONE") < stdout.ToString().IndexOf("TWO"))
-        Assert.DoesNotContain("erfolgreich gelesen", stdout.ToString())
-        Assert.Contains("erfolgreich gelesen", stderr.ToString())
+        Assert.DoesNotContain("read successfully", stdout.ToString())
+        Assert.Contains("read successfully", stderr.ToString())
 
     [<Fact>]
     let ``inventory reports no devices partial success and total failure`` () =

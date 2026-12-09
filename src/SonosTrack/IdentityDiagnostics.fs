@@ -85,9 +85,9 @@ module IdentityDiagnostics =
             PositionSeconds = track.Position |> Option.map _.TotalSeconds |> nullable
             DurationSeconds = track.Duration |> Option.map _.TotalSeconds |> nullable
             SourceKind =
-                match track.Source.Kind with
-                | "Streaming" | "Radio" | "TV" | "Line-in" | "Lokale Bibliothek" as kind -> kind
-                | _ -> "Unbekannt"
+                match SourceResolver.normalizeKind track.Source.Kind with
+                | "Streaming" | "Radio" | "TV" | "Line-in" | "Local library" as kind -> kind
+                | _ -> "Unknown"
         }
         let observations =
             snapshot.Players

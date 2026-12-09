@@ -114,15 +114,15 @@ module Status =
             use file = new FileStream(config.Status, FileMode.Open, FileAccess.Read, FileShare.Read ||| FileShare.Delete)
             let status = JsonSerializer.Deserialize<WorkerStatus>(file, Configuration.json)
             if isNull (box status) || status.SchemaVersion <> 1 || status.RunId = Guid.Empty || status.Pid < 1 then
-                Error "Die Statusdatei ist ungültig."
+                Error "The status file is invalid."
             else
                 let staleHeartbeat = stale (clock.GetUtcNow()) config status
                 let active = not staleHeartbeat && status.State <> "stopped" && status.State <> "failed" && processExists status
                 let options = JsonSerializerOptions(Configuration.json, WriteIndented = true)
                 Ok (JsonSerializer.Serialize({| processActive = active; staleHeartbeat = staleHeartbeat; worker = status |}, options))
         with
-        | :? FileNotFoundException | :? DirectoryNotFoundException -> Error "Es liegt noch keine Statusdatei vor."
-        | :? IOException | :? UnauthorizedAccessException | :? JsonException -> Error "Die Statusdatei ist nicht lesbar."
+        | :? FileNotFoundException | :? DirectoryNotFoundException -> Error "No status file has been written yet."
+        | :? IOException | :? UnauthorizedAccessException | :? JsonException -> Error "The status file is unreadable."
 
 /// SelfLog may include I/O exception details. Report only a fixed code to the operator.
 type OperationalLog(config: Configuration, clock: TimeProvider) =

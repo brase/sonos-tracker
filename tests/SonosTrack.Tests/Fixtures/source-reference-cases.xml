@@ -6,12 +6,12 @@
   <Case uri="x-sonosapi-stream:ANONYMIZED?sid=254&amp;sn=0" kind="Radio" />
   <Case uri="x-sonosapi-radio:ANONYMIZED?sid=254" kind="Radio" />
   <Case uri="hls-radio://radio.example.invalid/live.m3u8" kind="Radio" />
-  <Case uri="x-file-cifs://server.example.invalid/music/track.flac" kind="Lokale Bibliothek" />
+  <Case uri="x-file-cifs://server.example.invalid/music/track.flac" kind="Local library" />
   <Case uri="x-rincon-stream:RINCON_ANON01" kind="Line-in" />
   <Case uri="x-sonos-htastream:RINCON_ANON01:spdif" kind="TV" />
-  <Case uri="https://audio.example.invalid/track.mp3?sid=2&amp;token=secret" kind="Unbekannt" />
-  <Case uri="http://192.0.2.1/radio" kind="Unbekannt" />
-  <Case uri="x-rincon:RINCON_ANON01" kind="Unbekannt" />
-  <Case uri="x-rincon-queue:RINCON_ANON01#0" kind="Unbekannt" />
-  <Case uri="x-unknown:deezer?sid=2" kind="Unbekannt" />
+  <Case uri="https://audio.example.invalid/track.mp3?sid=2&amp;token=secret" kind="Unknown" />
+  <Case uri="http://192.0.2.1/radio" kind="Unknown" />
+  <Case uri="x-rincon:RINCON_ANON01" kind="Unknown" />
+  <Case uri="x-rincon-queue:RINCON_ANON01#0" kind="Unknown" />
+  <Case uri="x-unknown:deezer?sid=2" kind="Unknown" />
 </SourceCases>

@@ -22,7 +22,7 @@ module Snapshot =
                 finally
                     concurrency.Release() |> ignore
             with :? OperationCanceledException ->
-                return { Discovered = device; Player = Error(ReadError.Timeout "Gesamtlaufzeit") }
+                return { Discovered = device; Player = Error(ReadError.Timeout "Overall query") }
         }
         let! results = discovery.Devices |> List.map read |> Task.WhenAll
         let ids = HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -61,13 +61,13 @@ module Snapshot =
         let ids groups = Topology.members groups |> List.map _.Id |> Set.ofList
         let topology player = task {
             try
-                if ct.IsCancellationRequested then return Error(ReadError.Timeout "Gesamtlaufzeit")
+                if ct.IsCancellationRequested then return Error(ReadError.Timeout "Overall query")
                 else
                     let! result = readTopology player ct
                     return result |> Result.bind (fun groups ->
                         if Set.contains player.Id (ids groups) then Ok groups
-                        else Error(InvalidResponse "GetZoneGroupState: antwortendes Geraet fehlt in der Topologie."))
-            with :? OperationCanceledException -> return Error(ReadError.Timeout "Gesamtlaufzeit")
+                        else Error(InvalidResponse "GetZoneGroupState: The responding device is missing from the topology."))
+            with :? OperationCanceledException -> return Error(ReadError.Timeout "Overall query")
         }
         // One successful response covers its own system only. Failed sources may be covered by a later peer.
         let candidates = players.Values |> Seq.sortBy (fun p -> p.AvTransport.IsNone, p.Id) |> Seq.toList
@@ -78,7 +78,7 @@ module Snapshot =
                 match result with
                 | Ok groups when systems |> Seq.forall (fun old -> Set.intersect (ids old) (ids groups) |> Set.isEmpty) ->
                     systems.Add groups
-                | Ok _ -> topologyErrors[player.Id] <- TopologyUnavailable "Widerspruechliche Gruppenzuordnung zwischen Topologieantworten."
+                | Ok _ -> topologyErrors[player.Id] <- TopologyUnavailable "Topology responses disagree on group membership."
                 | Error error -> topologyErrors[player.Id] <- error
 
         let materialize groups = task {
@@ -89,7 +89,7 @@ module Snapshot =
                 | true, p -> m.Location |> Option.exists ((<>) p.DescriptionUrl))
             let loadMember (memberInfo: TopologyMember) = task {
                 match memberInfo.Location with
-                | None -> return memberInfo, Error(InvalidResponse "Topologie: gueltige Location fehlt.")
+                | None -> return memberInfo, Error(InvalidResponse "Topology: Missing a valid Location.")
                 | Some location ->
                     try
                         do! concurrency.WaitAsync ct
@@ -97,10 +97,10 @@ module Snapshot =
                             let! result = load { Location = location; Usn = Some memberInfo.Id } ct
                             return memberInfo, result |> Result.bind (fun player ->
                                 if player.Id = memberInfo.Id then Ok player
-                                else Error(InvalidResponse "Device Description: UDN stimmt nicht mit der Topologie ueberein."))
+                                else Error(InvalidResponse "Device Description: The UDN does not match the topology."))
                         finally
                             concurrency.Release() |> ignore
-                    with :? OperationCanceledException -> return memberInfo, Error(ReadError.Timeout "Gesamtlaufzeit")
+                    with :? OperationCanceledException -> return memberInfo, Error(ReadError.Timeout "Overall query")
             }
             let! loaded = missing |> List.map loadMember |> Task.WhenAll
             for memberInfo, result in loaded do
@@ -154,7 +154,7 @@ module Snapshot =
                             finally
                                 concurrency.Release() |> ignore
                         with :? OperationCanceledException ->
-                            return id, Some(failed player (Some id) (ReadError.Timeout "Gesamtlaufzeit"))
+                            return id, Some(failed player (Some id) (ReadError.Timeout "Overall query"))
             }
             let! results = coordinators |> List.map read |> Task.WhenAll
             let byCoordinator = results |> Map.ofArray
@@ -166,7 +166,7 @@ module Snapshot =
                         let result =
                             if memberInfo.Role = NetworkOnly then
                                 { Player = player; CoordinatorId = None; Grouping = NotApplicable; ObservedAt = DateTimeOffset.Now
-                                  State = Ok(UnknownState "NICHT ANWENDBAR"); Track = Ok None; Warnings = [] }
+                                  State = Ok(UnknownState "NOT APPLICABLE"); Track = Ok None; Warnings = [] }
                             else
                                 let playback =
                                     if validCoordinator group then Map.tryFind group.CoordinatorId byCoordinator |> Option.flatten
@@ -174,7 +174,7 @@ module Snapshot =
                                 match playback with
                                 | Some result -> { result with Player = player; CoordinatorId = Some group.CoordinatorId; Grouping = GroupingUnconfirmed }
                                 | None -> failed player (Some group.CoordinatorId)
-                                                    (TopologyUnavailable("Koordinator " + group.CoordinatorId + " nicht verfuegbar."))
+                                                    (TopologyUnavailable("Coordinator " + group.CoordinatorId + " is unavailable."))
                         snapshots[player.Id] <- result
         }
 
@@ -190,7 +190,7 @@ module Snapshot =
                     | true, p when p.ZoneGroupTopology.IsSome && p.ParentPlayerId.IsNone && p.Role <> InvisiblePlayer -> Some p
                     | _ -> None)
                 |> List.sortBy (fun p -> p.Role = NetworkOnly, p.Id)
-            let mutable result = Error(TopologyUnavailable "Keine erreichbare Topologiequelle zur Nachpruefung.")
+            let mutable result = Error(TopologyUnavailable "No reachable topology source for rechecking group membership.")
             for player in candidates do
                 if Result.isError result && not ct.IsCancellationRequested then
                     let! next = topology player
@@ -222,12 +222,12 @@ module Snapshot =
                 let previous = systems[index]
                 let! checkedGroups = verify previous
                 match checkedGroups with
-                | Error _ -> markWarning previous "Gruppenzuordnung konnte nach der Wiedergabeabfrage nicht bestaetigt werden."
+                | Error _ -> markWarning previous "Group membership could not be confirmed after reading playback."
                 | Ok current when Topology.fingerprint previous = Topology.fingerprint current -> confirm previous
                 | Ok current ->
                     let otherIds = systems |> Seq.mapi (fun i g -> if i = index then Set.empty else ids g) |> Set.unionMany
                     if not (Set.isEmpty(Set.intersect otherIds (ids current))) then
-                        invalidate previous "Widerspruechliche Gruppenzuordnung bei der Nachpruefung."
+                        invalidate previous "Group membership differed on recheck."
                     else
                         systems[index] <- current
                         // Old playback must not survive a detected regrouping, even if the deadline expires during retry.
@@ -235,10 +235,10 @@ module Snapshot =
                         // This check has already confirmed unaffected groups after their playback reads.
                         // A later retry/deadline for another group must not downgrade that evidence.
                         confirm (current |> List.filter (fun group -> not (List.contains group changed)))
-                        invalidate (changedGroups current previous) "Gruppenzuordnung geaendert; keine bestaetigte aktuelle Wiedergabe."
+                        invalidate (changedGroups current previous) "Group membership changed. Current playback is unconfirmed."
                         do! materialize current
                         do! readGroups changed
-                        markWarning changed "Gruppenzuordnung waehrend der Erfassung geaendert; einmal erneut abgefragt."
+                        markWarning changed "Group membership changed during capture. Playback was queried again once."
                         if not ct.IsCancellationRequested then
                             let! finalGroups = verify current
                             match finalGroups with
@@ -247,25 +247,25 @@ module Snapshot =
                                 if Set.isEmpty(Set.intersect otherIds (ids unstable)) then
                                     do! materialize unstable
                                     invalidate (changedGroups current unstable @ changedGroups unstable current)
-                                        "Gruppenzuordnung erneut geaendert; Momentaufnahme unvollstaendig."
-                                else invalidate current "Widerspruechliche Gruppenzuordnung bei der erneuten Nachpruefung."
-                            | Error _ -> markWarning current "Erneute Gruppenzuordnung konnte nicht bestaetigt werden."
+                                        "Group membership changed again. The snapshot is incomplete."
+                                else invalidate current "Group membership differed on the second recheck."
+                            | Error _ -> markWarning current "Group membership could not be confirmed on recheck."
 
         for player in players.Values do
             if not (snapshots.ContainsKey player.Id) then
                 let detail =
                     match topologyErrors.TryGetValue player.Id with
-                    | true, Unsupported _ -> " ZoneGroupTopology nicht unterstuetzt."
-                    | true, ReadError.Timeout _ -> " Zeitlimit ueberschritten."
+                    | true, Unsupported _ -> " ZoneGroupTopology is unsupported."
+                    | true, ReadError.Timeout _ -> " Request timed out."
                     | _ -> ""
-                snapshots[player.Id] <- failed player None (TopologyUnavailable("Gruppenzuordnung nicht verfuegbar." + detail))
+                snapshots[player.Id] <- failed player None (TopologyUnavailable("Group membership unavailable." + detail))
                 match topologyErrors.TryGetValue player.Id with
                 | true, error -> unresolved[player.Id] <- error
                 | _ -> ()
             match descriptionErrors.TryGetValue player.Id with
             | true, _ ->
                 let result = snapshots[player.Id]
-                snapshots[player.Id] <- { result with Warnings = result.Warnings @ [ "Device Description nicht verfuegbar; Identitaet aus der Topologie." ] }
+                snapshots[player.Id] <- { result with Warnings = result.Warnings @ [ "Device description unavailable. Device identity comes from the topology." ] }
             | _ -> ()
         for KeyValue(id, error) in descriptionErrors do unresolved[id] <- error
         return { Inventory = inventory; Players = snapshots.Values |> Seq.sortBy (fun s -> s.Player.RoomName, s.Player.Id) |> Seq.toList

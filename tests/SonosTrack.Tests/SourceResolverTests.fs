@@ -25,7 +25,7 @@ module SourceResolverTests =
                               |> Result.bind AvTransport.parsePosition |> MetadataTests.getTrack
         Assert.Equal("Streaming", track.Source.Kind)
         Assert.Equal(None, track.Source.ServiceName)
-        Assert.Equal("Streaming (Dienst unbekannt)", SourceResolver.display track.Source)
+        Assert.Equal("Streaming (unknown service)", SourceResolver.display track.Source)
         Assert.Empty warnings
 
     [<Theory>]
@@ -60,5 +60,5 @@ module SourceResolverTests =
     [<Fact>]
     let ``display keeps source kind and optional service separate`` () =
         Assert.Equal("Streaming (Beispieldienst)", SourceResolver.display { Kind = "Streaming"; ServiceName = Some "Beispieldienst" })
-        Assert.Equal("Radio (Dienst unbekannt)", SourceResolver.display { Kind = "Radio"; ServiceName = None })
-        Assert.Equal("Unbekannt", SourceResolver.display SourceResolver.unknown)
+        Assert.Equal("Radio (unknown service)", SourceResolver.display { Kind = "Radio"; ServiceName = None })
+        Assert.Equal("Unknown", SourceResolver.display SourceResolver.unknown)

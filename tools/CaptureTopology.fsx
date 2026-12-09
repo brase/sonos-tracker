@@ -34,7 +34,7 @@ let sanitizeTopology groups (document: XDocument) =
                 | "ID" when source.Name.LocalName = "ZoneGroup" ->
                     if not (groupIds.ContainsKey value) then groupIds[value] <- sprintf "group-%d" (groupIds.Count + 1)
                     Some groupIds[value]
-                | "ZoneName" -> Some(sprintf "Raum %d" (index (source.Attribute(XName.Get "UUID").Value)))
+                | "ZoneName" -> Some(sprintf "Room %d" (index (source.Attribute(XName.Get "UUID").Value)))
                 | "Location" ->
                     let number = index (source.Attribute(XName.Get "UUID").Value)
                     Some(sprintf "http://192.0.2.%d:%d/xml/device_description.xml" number (Uri(value).Port))

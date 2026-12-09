@@ -21,7 +21,7 @@ module SoapClient =
 
     let parseResponse (endpoint: ServiceEndpoint) action xml =
         XmlParsing.parse xml
-        |> Result.mapError (fun _ -> InvalidResponse(action + ": ungueltiges XML in der SOAP-Antwort."))
+        |> Result.mapError (fun _ -> InvalidResponse(action + ": Invalid XML in the SOAP response."))
         |> Result.bind (fun document ->
             let root = document.Root
             let body =
@@ -29,7 +29,7 @@ module SoapClient =
                     root.Element(soap + "Body") |> Option.ofObj
                 else None
             match body with
-            | None -> Error(InvalidResponse(action + ": SOAP-Envelope/Body fehlt."))
+            | None -> Error(InvalidResponse(action + ": Missing the SOAP envelope or body."))
             | Some body ->
                 match body.Element(soap + "Fault") |> Option.ofObj with
                 | Some fault ->
@@ -37,13 +37,13 @@ module SoapClient =
                     let detail name = upnp |> Option.bind (XmlParsing.value (control + name))
                     let code = detail "errorCode" |> Option.orElseWith (fun () -> XmlParsing.value (XName.Get "faultcode") fault)
                     let message = detail "errorDescription" |> Option.orElseWith (fun () -> XmlParsing.value (XName.Get "faultstring") fault)
-                    Error(SoapFault(Option.defaultValue "Unbekannt" code,
-                                    action + ": " + Option.defaultValue "Aktion fehlgeschlagen." message))
+                    Error(SoapFault(Option.defaultValue "Unknown" code,
+                                    action + ": " + Option.defaultValue "The action failed." message))
                 | None ->
                     let service = XNamespace.Get endpoint.ServiceType
                     match body.Element(service + (action + "Response")) |> Option.ofObj with
                     | Some response -> Ok response
-                    | None -> Error(InvalidResponse(action + ": passende SOAP-Antwort fehlt.")))
+                    | None -> Error(InvalidResponse(action + ": No matching SOAP response.")))
 
     let private invokeWithRetries retries (client: HttpClient) (timeout: TimeSpan) endpoint action arguments (ct: CancellationToken) =
         let rec attempt remaining = task {
@@ -68,7 +68,7 @@ module SoapClient =
                         | _ -> return parsed, false
                     with
                     | :? OperationCanceledException -> return Error(ReadError.Timeout action), true
-                    | :? HttpRequestException -> return Error(NetworkError(action + ": HTTP-Verbindung fehlgeschlagen.")), true
+                    | :? HttpRequestException -> return Error(NetworkError(action + ": HTTP connection failed.")), true
                 }
                 if retryable && remaining > 0 && not ct.IsCancellationRequested then return! attempt (remaining - 1)
                 else return result

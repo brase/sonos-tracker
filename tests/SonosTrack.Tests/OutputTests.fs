@@ -26,9 +26,9 @@ module OutputTests =
         let value = { snapshot "A" "Wohnzimmer" with State = Ok NoMedia }
         let code, output, errors = render false (group [ value ])
         let expected = String.concat Environment.NewLine [
-            "Sonos - Momentaufnahme, 12.10.2026 12:00:00"; ""
-            "Raum:        Wohnzimmer"; "Geraete-ID:  A"; "Status:      NO_MEDIA_PRESENT"
-            "Album:       —"; "Tracknummer: —"; "Titel:       —"; "Artist:      —"; "Quelle:      —"; "" ]
+            "Sonos - Playback snapshot, 2026-10-12 12:00:00"; ""
+            "Room:        Wohnzimmer"; "Device ID:   A"; "Status:      NO_MEDIA_PRESENT"
+            "Album:       —"; "Track:       —"; "Title:       —"; "Artist:      —"; "Source:      —"; "" ]
         Assert.Equal(expected, output)
         Assert.Equal("", errors)
         Assert.Equal(0, code)
@@ -39,8 +39,8 @@ module OutputTests =
         let code, output, errors = render false (group [ value ])
         Assert.Equal(0, code)
         Assert.Equal("", errors)
-        Assert.Contains("Quelle:      Unbekannt", output)
-        Assert.Contains("Tracknummer: —", output)
+        Assert.Contains("Source:      Unknown", output)
+        Assert.Contains("Track:       —", output)
 
     [<Fact>]
     let ``source name is displayed separately and raw URI is never printed even verbose`` () =
@@ -48,7 +48,7 @@ module OutputTests =
                                               TrackUri = Some "https://user:password@example.invalid/audio?token=secret" }
         for verbose in [ false; true ] do
             let _, output, errors = render verbose (group [ { snapshot "A" "Raum" with Track = Ok(Some track) } ])
-            Assert.Contains("Quelle:      Streaming (Beispieldienst)", output)
+            Assert.Contains("Source:      Streaming (Beispieldienst)", output)
             Assert.DoesNotContain("secret", output + errors)
             Assert.DoesNotContain("password", output + errors)
 
@@ -57,46 +57,46 @@ module OutputTests =
         let first = snapshot "RINCON_A001400" "Raum"
         let second = { snapshot "RINCON_B001400" "Raum" with CoordinatorId = Some first.Player.Id }
         let _, output, _ = render false (group [ second; first ])
-        Assert.Contains("Raum:        Raum [A001400]", output)
-        Assert.Contains("Raum:        Raum [B001400]", output)
-        Assert.Contains("Gruppe:      Wiedergabe ueber Raum [A001400]", output)
-        Assert.True(output.IndexOf("Geraete-ID:  RINCON_A001400") < output.IndexOf("Geraete-ID:  RINCON_B001400"))
-        Assert.True(output.IndexOf("Raum:        Raum [B001400]") < output.IndexOf("Gruppe:"))
+        Assert.Contains("Room:        Raum [A001400]", output)
+        Assert.Contains("Room:        Raum [B001400]", output)
+        Assert.Contains("Group:       Playing through Raum [A001400]", output)
+        Assert.True(output.IndexOf("Device ID:   RINCON_A001400") < output.IndexOf("Device ID:   RINCON_B001400"))
+        Assert.True(output.IndexOf("Room:        Raum [B001400]") < output.IndexOf("Group:"))
 
     [<Fact>]
     let ``sorting is by room then ID and duplicate suffix expands when needed`` () =
         let values = [ snapshot "Z" "Zebra"; snapshot "PRE_A123456" "Raum"; snapshot "OTHER_A123456" "Raum"; snapshot "A" "Alpha" ]
         let _, output, _ = render false (group values)
-        Assert.True(output.IndexOf("Raum:        Alpha") < output.IndexOf("Raum:        Raum"))
-        Assert.True(output.IndexOf("Raum:        Raum") < output.IndexOf("Raum:        Zebra"))
-        Assert.Contains("Raum:        Raum [E_A123456]", output)
-        Assert.Contains("Raum:        Raum [R_A123456]", output)
+        Assert.True(output.IndexOf("Room:        Alpha") < output.IndexOf("Room:        Raum"))
+        Assert.True(output.IndexOf("Room:        Raum") < output.IndexOf("Room:        Zebra"))
+        Assert.Contains("Room:        Raum [E_A123456]", output)
+        Assert.Contains("Room:        Raum [R_A123456]", output)
 
     [<Fact>]
     let ``album track wins and queue fallback is always explicitly labelled`` () =
-        for album, expected in [ Some 7, "7"; None, "17 (Queue-Position; Album-Tracknummer unbekannt)" ] do
+        for album, expected in [ Some 7, "7"; None, "17 (queue position, album track number unknown)" ] do
             let track = { Metadata.emptyTrack with AlbumTrackNumber = album; QueuePosition = Some 17 }
             let _, output, _ = render false (group [ { snapshot "A" "Raum" with Track = Ok(Some track) } ])
-            Assert.Contains("Tracknummer: " + expected + Environment.NewLine, output)
+            Assert.Contains("Track:       " + expected + Environment.NewLine, output)
 
     [<Fact>]
     let ``stopped data is qualified and read failure is not stopped`` () =
         let value = { snapshot "A" "Raum" with State = Ok Stopped; Track = Ok(Some Metadata.emptyTrack) }
         let _, stopped, _ = render false (group [ value ])
-        Assert.Contains("Geladener/zuletzt gemeldeter Track; keine laufende Wiedergabe.", stopped)
+        Assert.Contains("Showing the loaded or last reported track. Playback is stopped.", stopped)
         let code, output, errors = render false (group [ failed ])
         Assert.Equal(4, code)
-        Assert.Contains("Status:      NICHT ERMITTELBAR", output)
+        Assert.Contains("Status:      UNAVAILABLE", output)
         Assert.DoesNotContain("STOPPED", output)
-        Assert.DoesNotContain("Zeitlimit", output)
-        Assert.Contains("A: GetTransportInfo: Zeitlimit", errors)
+        Assert.DoesNotContain("timed out", output)
+        Assert.Contains("A: GetTransportInfo: Request timed out", errors)
 
     [<Fact>]
     let ``identical faults and warnings appear once per player with action and code`` () =
         let fault = SoapFault("701", "GetPositionInfo: failure")
         let value = { snapshot "A" "Raum" with State = Error fault; Track = Error fault; Warnings = [ "Warnung"; "Warnung" ] }
         let _, _, errors = render false (group [ value ])
-        Assert.Equal<string array>([| "A: SOAP-Fehler 701: GetPositionInfo: failure"; "A: Warnung" |],
+        Assert.Equal<string array>([| "A: SOAP fault 701: GetPositionInfo: failure"; "A: Warnung" |],
                                    errors.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries))
 
     [<Fact>]
@@ -107,12 +107,12 @@ module OutputTests =
                         Warnings = [ "Track x-sonos-http:secret?token=private" ] }
         for verbose in [ false; true ] do
             let _, output, errors = render verbose (group [ value ])
-            Assert.Contains("Raum:        Raum Status: fake", output)
+            Assert.Contains("Room:        Raum Status: fake", output)
             Assert.DoesNotContain(Environment.NewLine + "Status: fake", output)
-            Assert.Contains("[URL ausgeblendet]", errors)
+            Assert.Contains("[URL redacted]", errors)
             Assert.DoesNotContain("secret", errors + output)
             Assert.DoesNotContain("private", errors + output)
-            Assert.Contains("SOAP-Fehler 701: GetTransportInfo:", errors)
+            Assert.Contains("SOAP fault 701: GetTransportInfo:", errors)
 
     [<Fact>]
     let ``aggregate exit codes distinguish empty partial total failure and warnings`` () =
@@ -140,16 +140,16 @@ module OutputTests =
         let value = group []
         let code, _, errors = render false { value with Inventory = { value.Inventory with Devices = [ device ] } }
         Assert.Equal(4, code)
-        Assert.Contains("Geraet an 192.0.2.9:1500", errors)
+        Assert.Contains("Device at 192.0.2.9:1500", errors)
         Assert.DoesNotContain("secret", errors)
 
     [<Fact>]
     let ``network-only device is successful without playback and bonded member names parent`` () =
         let main = snapshot "A" "Wohnzimmer"
         let satellite = { snapshot "B" "Surround" with Player = { (snapshot "B" "Surround").Player with Role = BondedComponent(Some "LR"); ParentPlayerId = Some "A" }; CoordinatorId = Some "A" }
-        let bridge = { snapshot "C" "Bridge" with Player = { (snapshot "C" "Bridge").Player with Role = NetworkOnly }; State = Ok(UnknownState "NICHT ANWENDBAR") }
+        let bridge = { snapshot "C" "Bridge" with Player = { (snapshot "C" "Bridge").Player with Role = NetworkOnly }; State = Ok(UnknownState "NOT APPLICABLE") }
         let code, output, _ = render false (group [ satellite; main; bridge ])
         Assert.Equal(0, code)
-        Assert.Contains("Hauptplayer: Wohnzimmer", output)
-        Assert.Contains("Rolle:       Gebundene Komponente (LR)", output)
-        Assert.Contains("Rolle:       Netzwerkgeraet ohne Wiedergabefunktion", output)
+        Assert.Contains("Main player: Wohnzimmer", output)
+        Assert.Contains("Role:        Bonded component (LR)", output)
+        Assert.Contains("Role:        Network device without playback", output)

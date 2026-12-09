@@ -1,77 +1,64 @@
-# Herkunft der Fixtures
+# Fixture provenance
 
-`device.xml` ist synthetisch. Weitere synthetische SOAP-/DIDL-Beispiele werden
-in den Tests mit XML-APIs beziehungsweise kurzen XML-Strings aufgebaut.
+`device.xml` is synthetic. Tests also build synthetic SOAP and DIDL
+examples from short XML strings or XML APIs.
 
-Die sechs `lan-20260920-player*-*.xml` wurden am 20.09.2026 gegen 22:29 Uhr
-(Europe/Berlin) aus echten, rein lesenden `GetTransportInfo`- und
-`GetPositionInfo`-Abfragen mit `InstanceID=0` gewonnen. Alle Antworten hatten
-HTTP-Status 200; der Parser meldete keine Warnungen.
+## Playback responses
 
-| Fixture-Praefix | Modell | softwareVersion | Gemeldeter Zustand | Queue-Position |
-|---|---|---|---|---|
+The six `lan-20260920-player*-*.xml` fixtures came from read-only
+`GetTransportInfo` and `GetPositionInfo` calls with `InstanceID=0` on
+September 20, 2026. All responses returned HTTP 200 and parsed without
+warnings.
+
+| Fixture prefix | Model | Firmware | Reported state | Queue position |
+| --- | --- | --- | --- | --- |
 | lan-20260920-player1 | Sonos Play:3 | 86.10-80260 | PLAYING | 20 |
 | lan-20260920-player2 | Sonos Play:1 | 86.10-80260 | STOPPED | 1 |
 | lan-20260920-player3 | Sonos Play:1 | 86.10-80260 | PAUSED_PLAYBACK | 718 |
 
-Die Nummern der Player sind rein lokale Fixture-Bezeichner. Es wurden weder
-Wiedergabesteuerung noch Gruppenaktionen ausgefuehrt. Die Gruppenzuordnung
-wurde nicht geprueft, ein Abgleich mit der Sonos-App fand nicht statt.
-Die Antworten belegen die Direktabfrage und Parser-Kompatibilitaet dieser
-Modelle/Firmware; sie belegen noch keine korrekte Gruppenwiedergabe.
+The player numbers are fixture labels. The capture covered direct reads.
+Group assignment and comparisons with the Sonos app were outside its scope.
 
-Anonymisierung vor dem Speichern: Item-/Parent-IDs und sonstige identifizierende
-Attribute ersetzt; Titel, Album und Creator durch `Anonymisiert` ersetzt;
-URI-Inhalte einschliesslich Pfaden, IDs und Query-Parametern entfernt.
-URI-Schema, XML-Namensraeume, Elementstruktur, Leerwerte, `protocolInfo`,
-Zustaende, Nummern und Zeiten bleiben erhalten. Die aeussere XML-Formatierung
-wurde beim Serialisieren normalisiert. Rohe Antworten wurden nicht gespeichert.
+Before saving, the capture replaced item ID, parent ID, and other
+identifying attributes. Titles, albums, and creators were replaced with
+the placeholder `Anonymisiert`. URI paths, IDs, and query parameters were
+removed. The fixtures retain URI schemes, XML namespaces, element
+structure, empty values, `protocolInfo`, states, numbers, and times.
+The XML was reserialized and only the sanitized responses were saved.
 
-Beobachtungen: In allen drei Antworten fehlt `upnp:originalTrackNumber`;
-`Track` ist ausschliesslich die Queue-Position. Artist stammt aus `dc:creator`.
-DIDL-Lite ist einmal in `TrackMetaData` escaped. Die Zeiten verwenden einstellige
-Stunden (`0:03:09`). Auch `STOPPED` liefert geladene Track-Metadaten.
-`x-sonos-http` wird hier nicht als Nachweis eines bestimmten Dienstes gewertet.
+The three position responses omit `upnp:originalTrackNumber`. `Track`
+contains the queue position. Artist comes from `dc:creator`. DIDL-Lite is
+escaped once in `TrackMetaData`. Timestamps use one-digit hours such as
+`0:03:09`. Stopped playback can still return loaded track metadata.
+The `x-sonos-http` scheme alone leaves the service unknown.
 
-## M4-Topologie
+## Group topology
 
-`topology-components.xml` ist synthetisch. Sie deckt Stereo mit `ChannelMapSet`,
-Surround mit verschachtelten `Satellite`-Elementen und `HTSatChanMapSet`, eine
-Bridge sowie nicht mehr vorhandene Geraete ab. Strukturreferenz:
-[SoCo zonegroupstate.py](https://github.com/SoCo/SoCo/blob/master/soco/zonegroupstate.py).
+`topology-components.xml` is synthetic. It covers stereo bonds with
+`ChannelMapSet`, surround components with `Satellite` and `HTSatChanMapSet`,
+a bridge, and unavailable devices. Its structural reference is
+[SoCo's group topology parser](https://github.com/SoCo/SoCo/blob/master/soco/zonegroupstate.py).
 
-`lan-20261008-topology.xml` stammt aus einer echten, rein lesenden
-`GetZoneGroupState`-Abfrage am 08.10.2026 (Europe/Berlin). Gespeichert wurde das
-innere Topologie-XML nach SOAP-Decodierung und Anonymisierung. Es enthaelt vier
-Player in drei Gruppen: eine Zweiergruppe mit Koordinator `RINCON_ANON01` und
-Mitglied `RINCON_ANON04` sowie zwei Einzelplayer. Die bestehende reale Gruppe
-wurde vom Nutzer bestaetigt. Satelliten, Stereo-Paare und Bridges waren nicht
-Teil dieser Aufnahme. Ein Trackwechsel oder Gruppenumbau wurde nicht ausgefuehrt.
+`lan-20261008-topology.xml` came from a read-only `GetZoneGroupState` query
+on October 8, 2026. It contains four players in three groups. The
+two-player group has coordinator `RINCON_ANON01` and member
+`RINCON_ANON04`. The user confirmed the grouping. The capture covered
+group topology without track changes or regrouping.
 
-Das Skript `tools/CaptureTopology.fsx` ersetzt Geraete- und Gruppen-IDs, Raumnamen
-und Locations durch konsistente Aliase und Dokumentationsadressen. Es behaelt
-ausschliesslich strukturelle Elemente und die fuer Routing/Rollen benoetigten
-Attribute; Firmware-, Boot-, Netzwerk- und sonstige Attribute entfallen.
-Vorhandene Kanalzuordnungen werden ebenfalls auf Alias-IDs umgeschrieben.
-Rohe Antworten werden nicht gespeichert. Die Aliasnummern sind nicht mit den
-M3-Playernummern verknuepft.
+`tools/CaptureTopology.fsx` assigns consistent aliases and documentation
+addresses to device IDs, group IDs, room names, and device URLs. It keeps
+the structure and attributes needed for routing and roles, including
+aliased channel maps. It discards firmware, boot, network, and other
+attributes. The alias numbers are independent of the playback fixtures.
 
-## M5-Quellenerkennung
+## Playback source classification
 
-Die echten M3-PositionInfo-Fixtures belegen das Schema `x-sonos-http`. Daraus
-wird nur der grobe Typ `Streaming` abgeleitet, kein Anbieter und keine Aussage,
-ob es sich um Musik auf Abruf oder einen Radiosender handelt.
+`source-reference-cases.xml` is synthetic. Its radio, local library,
+line-in, and TV examples follow the URI documentation and source mappings
+in [SoCo's core module](https://github.com/SoCo/SoCo/blob/master/soco/core.py).
+Addresses, paths, and IDs are examples. These source types are covered by
+reference and regression tests.
 
-`source-reference-cases.xml` ist eine **synthetische Referenzfixture**, keine
-weitere LAN-Aufnahme. Die Muster fuer Radio, lokale Bibliothek, Line-in und TV
-orientieren sich an der URI-Dokumentation (`play_uri`) und den Zuordnungen
-`SOURCES` in [SoCo core.py](https://github.com/SoCo/SoCo/blob/master/soco/core.py),
-eingesehen am 12.10.2026. Die Beispieladressen, Pfade und IDs sind erfunden.
-Diese Quellentypen sind hier nur durch Referenz- und Regressionstests abgedeckt,
-nicht durch eine Abnahme mit entsprechenden Quellen im eigenen LAN.
-
-Bewusst engere Regeln: HTTP(S), Queue-/Gruppen-URIs, unbekannte Schemas sowie
-ungueltige/leere Angaben bleiben `Unbekannt`. `x-sonos-http` bleibt auch bei
-anbieter- oder radioaehnlichem Payload allgemein `Streaming`. Titel, Album,
-URI-Parameter und vermeintliche Service-IDs sind kein Dienstnachweis.
-Es gibt derzeit keine Anbieterzuordnung, auch keine feste Deezer-ID.
+Ordinary HTTP(S) URLs, queue and group URIs, unknown schemes, and invalid
+or blank values have an unknown source. The `x-sonos-http` scheme is
+classified as streaming. Provider identity requires separate evidence.

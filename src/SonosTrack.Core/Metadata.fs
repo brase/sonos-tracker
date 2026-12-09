@@ -29,7 +29,7 @@ module Metadata =
             |> Result.bind (fun document ->
                 let root = document.Root
                 if isNull root || root.Name <> didl + "DIDL-Lite" then
-                    Error(InvalidResponse "TrackMetaData: DIDL-Lite-Namensraum oder Wurzel fehlt.")
+                    Error(InvalidResponse "TrackMetaData: Missing the DIDL-Lite namespace or root element.")
                 else
                     let items = root.Elements(didl + "item") |> Seq.toList
                     match items with
@@ -51,4 +51,4 @@ module Metadata =
                                     Album = XmlParsing.value (upnp + "album") item
                                     AlbumTrackNumber = XmlParsing.value (upnp + "originalTrackNumber") item |> Option.bind positiveNumber
                                     Artists = artists })
-                    | _ -> Error(InvalidResponse "TrackMetaData: genau ein DIDL-Lite-item erwartet."))
+                    | _ -> Error(InvalidResponse "TrackMetaData: Expected exactly one DIDL-Lite item."))

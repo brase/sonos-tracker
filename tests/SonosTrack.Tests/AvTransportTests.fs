@@ -39,7 +39,7 @@ module AvTransportTests =
         use stderr = new StringWriter()
         Assert.Equal(0, Output.player stdout stderr result)
         Assert.Contains("Status:      " + state, stdout.ToString())
-        Assert.Contains(sprintf "Tracknummer: %d (Queue-Position; Album-Tracknummer unbekannt)" queue, stdout.ToString())
+        Assert.Contains(sprintf "Track:       %d (queue position, album track number unknown)" queue, stdout.ToString())
         Assert.Equal("", stderr.ToString())
     }
 
@@ -57,7 +57,7 @@ module AvTransportTests =
         use stdout = new StringWriter()
         use stderr = new StringWriter()
         Assert.Equal(0, Output.player stdout stderr result)
-        for line in [ "Status:      NO_MEDIA_PRESENT"; "Album:       —"; "Tracknummer: —"; "Titel:       —"; "Artist:      —"; "Quelle:      —" ] do
+        for line in [ "Status:      NO_MEDIA_PRESENT"; "Album:       —"; "Track:       —"; "Title:       —"; "Artist:      —"; "Source:      —" ] do
             Assert.Contains(line, stdout.ToString())
     }
 
@@ -91,9 +91,9 @@ module AvTransportTests =
         use stderr = new StringWriter()
         Assert.Equal(0, Output.player stdout stderr result)
         Assert.Contains("Status:      " + state, stdout.ToString())
-        Assert.Contains("Tracknummer: 7", stdout.ToString())
-        Assert.Contains("Gruppenzuordnung nicht geprueft", stdout.ToString())
-        if state = "STOPPED" then Assert.Contains("keine laufende Wiedergabe", stdout.ToString())
+        Assert.Contains("Track:       7", stdout.ToString())
+        Assert.Contains("Group membership was not checked", stdout.ToString())
+        if state = "STOPPED" then Assert.Contains("Playback is stopped", stdout.ToString())
         Assert.DoesNotContain("secret", stdout.ToString() + stderr.ToString())
     }
 
@@ -116,8 +116,8 @@ module AvTransportTests =
         use stdout = new StringWriter()
         use stderr = new StringWriter()
         Assert.Equal(1, Output.player stdout stderr result)
-        Assert.Contains("SOAP-Fehler 701", stderr.ToString())
-        if failStatus then Assert.Contains("NICHT ERMITTELBAR", stdout.ToString())
+        Assert.Contains("SOAP fault 701", stderr.ToString())
+        if failStatus then Assert.Contains("UNAVAILABLE", stdout.ToString())
     }
 
     [<Fact>]
@@ -135,7 +135,7 @@ module AvTransportTests =
         use stdout = new StringWriter()
         use stderr = new StringWriter()
         Assert.Equal(1, Output.player stdout stderr result)
-        Assert.Contains("17 (Queue-Position; Album-Tracknummer unbekannt)", stdout.ToString())
+        Assert.Contains("17 (queue position, album track number unknown)", stdout.ToString())
         Assert.Contains("DIDL-Lite", stderr.ToString())
     }
 

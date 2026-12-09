@@ -1,22 +1,22 @@
 # Sonos Tracker
 
-Sonos Tracker liest die gruppierte Sonos-Wiedergabe im lokalen Netzwerk. Für
-verifizierte Deezer-Titel speichert er Albumfortschritt und Trackwechsel in
-SQLite. Auf Wunsch setzt er ein Hörspiel beim Wechsel auf ein anderes Album
-am zuletzt bestätigten Kapitel fort.
+Sonos Tracker reads grouped Sonos playback on your local network. It saves
+album progress and track changes for verified Deezer titles in SQLite.
+When you switch to another album, the tracker can resume it from the last
+confirmed chapter.
 
-| Programm | Funktion |
+| Command | Purpose |
 | --- | --- |
-| `sonos-track` | Momentaufnahme aller erreichbaren Sonos-Räume |
-| `sonos-worker` | Dauerbetrieb, Status, manuelles und automatisches Fortsetzen |
-| `sonos-live` | Gespeicherten Fortschritt mit `show` lesen oder begrenzt erfassen |
+| `sonos-track` | Show a snapshot of all reachable Sonos rooms |
+| `sonos-worker` | Track playback continuously, report status, and resume manually or automatically |
+| `sonos-live` | Read saved progress with `show` or run a limited capture |
 
-## Aus dem Quellcode starten
+## Build and run from source
 
-Das F#-Projekt verwendet .NET 10. Die SDK-Version steht in
-[`global.json`](global.json). Der veröffentlichte Worker benötigt die
-ASP.NET-Core-Runtime 10. Der PC und die Sonos-Geräte müssen sich im selben LAN
-erreichen können.
+This F# project uses .NET 10. The SDK version is pinned in
+[`global.json`](global.json). The published worker requires the ASP.NET Core
+10 runtime. The computer and the Sonos devices must be reachable on the same
+local network.
 
 ```powershell
 dotnet restore SonosTrack.slnx --configfile NuGet.Config
@@ -24,15 +24,15 @@ dotnet test SonosTrack.slnx -c Release --no-restore
 dotnet run --project src/SonosTrack -c Release --no-restore -- --verbose
 ```
 
-Die Momentaufnahme verwendet SSDP zur Gerätesuche und lokale HTTP-Abfragen
-zur Wiedergabe. Die Ausgabe enthält Raum, Geräte-ID, Status und Titel.
+The snapshot command discovers devices over SSDP and reads playback over
+local HTTP. It shows the room name, device ID, playback state, and track.
 
-## Fortschritt dauerhaft erfassen
+## Track playback continuously
 
-Kopiere [`worker.example.json`](worker.example.json) als `worker.json`
-in ein lokales Datenverzeichnis. Trage die LAN-Adapter-ID ein, die
-`sonos-worker interfaces` meldet. Der Worker speichert SQLite-Daten,
-Katalogcache, Status und Logs unter den in der Datei angegebenen Pfaden.
+Copy [`worker.example.json`](worker.example.json) to `worker.json` in a
+local data directory. Find the LAN adapter ID with `sonos-worker interfaces`
+and enter it in `worker.json`. The worker writes the SQLite database,
+catalog cache, status file, and logs to the configured paths.
 
 ```powershell
 New-Item -ItemType Directory -Path ./data -Force | Out-Null
@@ -40,45 +40,43 @@ if (-not (Test-Path ./data/worker.json)) { Copy-Item ./worker.example.json ./dat
 dotnet run --project src/SonosTrack.Worker -c Release -- interfaces
 ```
 
-Nach dem Eintragen der Adapter-ID in `./data/worker.json` startest du den
-Worker im Vordergrund. Strg+C beendet ihn geordnet.
+After setting the adapter ID, start the worker in the foreground. Press
+Ctrl+C to stop it cleanly.
 
 ```powershell
 dotnet run --project src/SonosTrack.Worker -c Release -- run --config ./data/worker.json
 ```
 
-In einem zweiten Terminal lässt sich der gespeicherte Fortschritt lesen.
+Read the saved progress from a second terminal.
 
 ```powershell
 dotnet run --project tools/LiveProbe -c Release -- show ./data/tracking.sqlite
 ```
 
-Deezer-Aufrufe verwenden ausschließlich öffentliche numerische Track-IDs.
-Erfolgreich abgeglichene Katalogmetadaten werden lokal zwischengespeichert.
+Requests to Deezer use public numeric track IDs. The worker caches catalog
+metadata locally after it verifies a match.
 
-## Ein Hörspiel fortsetzen
+## Resume an audiobook
 
-Lade das Album in der Sonos-App in die Warteschlange des gewünschten Raums.
-`sonos-live show` liefert die benötigte Deezer-Album-ID, `sonos-track`
-die Geräte-ID des Raums.
+Load the album into the intended room's queue using the Sonos app.
+`sonos-live show` gives you the Deezer album ID and `sonos-track` gives you
+the Sonos device ID.
 
 ```powershell
-$playerId = 'RINCON_BEISPIEL01400'
+$playerId = 'RINCON_EXAMPLE01400'
 $albumId = '123456'
 dotnet run --project src/SonosTrack.Worker -c Release -- resume-check --config ./data/worker.json --player $playerId --album $albumId --debug
 ```
 
-Ersetze beide Beispiel-IDs durch deine Werte. `resume-check` prüft die
-Zuordnung rein lesend. Verwende stattdessen `resume`, um einmal zum
-gespeicherten Kapitel zu springen.
+Replace both example IDs. `resume-check` verifies the saved track and its queue
+position. Use `resume` to skip to the saved chapter once.
 
-Für automatisches Fortsetzen beim Wechsel auf ein anderes Deezer-Album
-trägst du die gewünschten Geräte-IDs in `autoResumePlayers` ein.
-Ein manueller Kapitelsprung sowie Pause und Fortsetzen bleiben gewöhnliche
-Wiedergabevorgänge. Details zu Einrichtung, Status und Diagnose stehen in
-der [Anleitung zum Dauerbetrieb](DAUERBETRIEB.md).
+To resume automatically when you switch to another Deezer album, add the
+appropriate Sonos device IDs to `autoResumePlayers`. Manual chapter changes,
+pause, and play continue as usual. The [worker guide](WORKER.md) covers
+configuration, status, and troubleshooting.
 
-## Nachweise
+## Verification and diagnostics
 
-- [Abnahme unter Windows und im Sonos-LAN](ACCEPTANCE.md)
-- [Lokale Identitätsdiagnose](IDENTITY-CAPTURE.md)
+- [Windows and Sonos LAN verification](ACCEPTANCE.md)
+- [Local track identity diagnostics](IDENTITY-CAPTURE.md)

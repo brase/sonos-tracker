@@ -72,7 +72,7 @@ module Configuration =
     let seconds (value: int) = TimeSpan.FromSeconds(float value)
 
     let private normalizePaths (configPath: string) (settings: WorkerSettings) =
-        let invalid () = invalidArg "paths" "Die Datei- und Verzeichnispfade müssen lokal, gültig und getrennt sein."
+        let invalid () = invalidArg "paths" "File and directory paths must be local, valid, and distinct."
         let resolve (value: string) =
             if String.IsNullOrWhiteSpace value || value = ":memory:" || value.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
                || value.StartsWith(@"\\", StringComparison.Ordinal) || value.StartsWith("//", StringComparison.Ordinal)
@@ -101,9 +101,9 @@ module Configuration =
             let fullPath = Path.GetFullPath path
             use stream = File.OpenRead fullPath
             let config = JsonSerializer.Deserialize<WorkerSettings>(stream, strictJson)
-            if isNull (box config) then invalidArg "config" "Ein JSON-Objekt mit Einstellungen wird benötigt."
+            if isNull (box config) then invalidArg "config" "A JSON configuration object is required."
             let range label minimum maximum value =
-                if value < minimum || value > maximum then invalidArg label "Wert außerhalb des zulässigen Bereichs."
+                if value < minimum || value > maximum then invalidArg label "Value is outside the allowed range."
             [ "pollSeconds", 1, 3600, config.PollSeconds; "discoverySeconds", 1, 3600, config.DiscoverySeconds
               "discoveryWindowSeconds", 1, 60, config.DiscoveryWindowSeconds; "lanTimeoutSeconds", 1, 30, config.LanTimeoutSeconds
               "captureBudgetSeconds", 1, 180, config.CaptureBudgetSeconds; "backoffInitialSeconds", 1, 60, config.BackoffInitialSeconds
@@ -113,19 +113,19 @@ module Configuration =
               "logFiles", 1, 5, config.LogFiles ]
             |> List.iter (fun (key, minimum, maximum, value) -> range key minimum maximum value)
             if config.LogSizeBytes < 1024L || config.LogSizeBytes > 10L * 1024L * 1024L then
-                invalidArg "logSizeBytes" "Erlaubt sind 1024 Bytes bis 10 MiB."
+                invalidArg "logSizeBytes" "Allowed range: 1024 bytes to 10 MiB."
             if config.LogLevel <> "Debug" && config.LogLevel <> "Information" then
-                invalidArg "logLevel" "Erlaubt sind Debug und Information."
+                invalidArg "logLevel" "Allowed values are Debug and Information."
             if config.DiscoverySeconds < config.PollSeconds || config.BackoffMaxSeconds < config.BackoffInitialSeconds
                || config.CaptureBudgetSeconds <= max config.DiscoveryWindowSeconds config.LanTimeoutSeconds
                || config.StorageBudgetSeconds < 3 * config.SqliteTimeoutSeconds + 3
                || config.ShutdownSeconds <= config.StorageBudgetSeconds then
-                invalidArg "intervals" "Intervalle, Wiederholungen und Zeitbudgets passen nicht zusammen."
-            if String.IsNullOrWhiteSpace config.AdapterId then invalidArg "adapterId" "Eine Adapterkennung wird benötigt."
+                invalidArg "intervals" "The intervals, retry settings, and time budgets are incompatible."
+            if String.IsNullOrWhiteSpace config.AdapterId then invalidArg "adapterId" "An adapter ID is required."
             if isNull config.AutoResumePlayers || config.AutoResumePlayers.Length > 16 ||
                (config.AutoResumePlayers |> Array.exists (fun id ->
                    String.IsNullOrWhiteSpace id || not (Text.RegularExpressions.Regex.IsMatch(SonosTrack.Identity.normalize id, @"\ARINCON_[A-Z0-9]+\z")))) then
-                invalidArg "autoResumePlayers" "Geräte-IDs der gewünschten Sonos-Räume werden als Liste benötigt."
+                invalidArg "autoResumePlayers" "Provide the Sonos device IDs as a list."
             let database, cache, status, logs = normalizePaths fullPath config
             Ok { Database = database; Catalog = cache; Status = status; LogDirectory = logs; AdapterId = config.AdapterId
                  Poll = seconds config.PollSeconds; Discovery = seconds config.DiscoverySeconds
@@ -138,14 +138,14 @@ module Configuration =
                  Backoff = { InitialDelay = seconds config.BackoffInitialSeconds; MaxDelay = seconds config.BackoffMaxSeconds
                              CandidateDelay = seconds config.CandidateDelaySeconds } }
         with
-        | :? JsonException -> Error "Die Konfigurationsdatei enthält ungültiges JSON oder unbekannte bzw. fehlende Felder."
-        | :? ArgumentException as error -> Error (if isNull error.ParamName then "Ungültiger Konfigurationswert." else error.Message)
-        | :? IOException | :? UnauthorizedAccessException | :? NotSupportedException -> Error "Die Konfigurationsdatei oder ein Pfad ist nicht lesbar."
+        | :? JsonException -> Error "The configuration file contains invalid JSON or unknown or missing fields."
+        | :? ArgumentException as error -> Error (if isNull error.ParamName then "Invalid configuration value." else error.Message)
+        | :? IOException | :? UnauthorizedAccessException | :? NotSupportedException -> Error "The configuration file or a configured path is unreadable."
 
     let validateAdapter config adapters =
         match Adapters.find config.AdapterId adapters with
-        | None -> Error "Die ausgewählte Adapterkennung ist auf diesem PC unbekannt."
+        | None -> Error "No network adapter on this computer matches the configured ID."
         | Some adapter ->
             match Adapters.address (Some adapter) with
-            | Error "adapter_ambiguous" -> Error "Der gewählte Adapter besitzt mehrere IPv4-Adressen."
+            | Error "adapter_ambiguous" -> Error "The selected adapter has multiple IPv4 addresses."
             | state -> Ok state

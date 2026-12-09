@@ -40,8 +40,8 @@ module GroupSnapshotTests =
         Assert.Equal(Some "B", (find "A" result).CoordinatorId)
         let code, text, errors = render result
         Assert.Equal(0, code)
-        Assert.Contains("Wiedergabe ueber B", text)
-        Assert.DoesNotContain("nicht geprueft", text)
+        Assert.Contains("Playing through B", text)
+        Assert.DoesNotContain("was not checked", text)
         Assert.Equal("", errors)
     }
 
@@ -80,7 +80,7 @@ module GroupSnapshotTests =
                           (fun _ _ -> failwith "must not query unconfirmed member") (inventory [ "A" ]) CancellationToken.None
         let code, _, errors = render result
         Assert.Equal(4, code)
-        Assert.Contains("Gruppenzuordnung nicht verfuegbar", errors)
+        Assert.Contains("Group membership unavailable", errors)
         Assert.Equal(None, (find "A" result).CoordinatorId)
     }
 
@@ -112,9 +112,9 @@ module GroupSnapshotTests =
         Assert.Equal(Ok None, (find "RINCON_G" result).Track)
         let code, text, _ = render result
         Assert.Equal(0, code)
-        Assert.Contains("Netzwerkgeraet ohne Wiedergabefunktion", text)
-        Assert.Contains("Hauptplayer:", text)
-        Assert.Contains("Gebundene Komponente", text)
+        Assert.Contains("Network device without playback", text)
+        Assert.Contains("Main player:", text)
+        Assert.Contains("Bonded component", text)
     }
 
     [<Theory>]

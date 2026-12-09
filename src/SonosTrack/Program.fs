@@ -20,7 +20,7 @@ module Program =
                     use handler = new HttpClientHandler(UseProxy = false)
                     use client = new HttpClient(handler, Timeout = System.Threading.Timeout.InfiniteTimeSpan)
                     if options.Verbose then
-                        for address in addresses do Console.Error.WriteLine("SSDP-Interface: {0}", address)
+                        for address in addresses do Console.Error.WriteLine("SSDP interface: {0}", address)
                     let! result =
                         Snapshot.inventoryWith Discovery.discover (DeviceDescription.load client (TimeSpan.FromSeconds 3.0))
                             addresses options.DiscoveryTimeout deadline.Token
@@ -40,10 +40,10 @@ module Program =
                                 | Some directory ->
                                     try
                                         IdentityDiagnostics.save directory playback |> ignore
-                                        Console.Error.WriteLine("Pseudonymisierte Identitaetsaufnahme gespeichert; Kennungen noch nicht als stabil verifiziert.")
+                                        Console.Error.WriteLine("Saved the pseudonymized identity report. The identifiers are unverified.")
                                         return code
                                     with ex ->
-                                        Console.Error.WriteLine("Identitaetsaufnahme konnte nicht gespeichert werden ({0}).", ex.GetType().Name)
+                                        Console.Error.WriteLine("Could not save the identity report ({0}).", ex.GetType().Name)
                                         return 4
                         | Some id ->
                             let inventoryCode = Output.inventory System.IO.TextWriter.Null Console.Error options.Verbose result
@@ -54,7 +54,7 @@ module Program =
                                     | _ -> None)
                             match selected with
                             | None ->
-                                Console.Error.WriteLine("Angeforderter Player nicht gefunden; Geraete-ID aus der Momentaufnahme verwenden.")
+                                Console.Error.WriteLine("The requested player was not found. Use a device ID from the playback snapshot.")
                                 return 4
                             | Some selected ->
                                 let! playback = AvTransport.readPlayer client (TimeSpan.FromSeconds 3.0) selected deadline.Token
@@ -62,7 +62,7 @@ module Program =
                                 else
                                     let code = Output.player Console.Out Console.Error playback
                                     if deadline.IsCancellationRequested && not result.DeadlineExceeded then
-                                        Console.Error.WriteLine("Gesamtlaufzeit von 30 Sekunden ueberschritten; Ergebnis unvollstaendig.")
+                                        Console.Error.WriteLine("The 30-second query deadline expired. Results are incomplete.")
                                     if code = 0 && (inventoryCode <> 0 || deadline.IsCancellationRequested) then return 1
                                     else return code
                 }
@@ -71,7 +71,7 @@ module Program =
             with
             | :? OperationCanceledException when interrupted.IsCancellationRequested -> 130
             | ex ->
-                Console.Error.WriteLine("Unerwarteter Fehler ({0}); Abfrage abgebrochen.", ex.GetType().Name)
+                Console.Error.WriteLine("An unexpected error ended the query ({0}).", ex.GetType().Name)
                 4
         finally
             Console.CancelKeyPress.RemoveHandler handler

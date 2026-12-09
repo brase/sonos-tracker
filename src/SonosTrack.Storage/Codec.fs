@@ -65,4 +65,4 @@ module internal Codec =
                        if item.ValueKind <> JsonValueKind.String then invalid ()
                        item.GetString()) |> Seq.toList
                    AlbumTrackNumber = number "AlbumTrackNumber"; QueuePosition = number "QueuePosition"
-                   Source = { Kind = text "SourceKind" |> Option.defaultWith invalid; ServiceName = text "ServiceName" } }
+                   Source = { Kind = text "SourceKind" |> Option.defaultWith invalid |> SourceResolver.normalizeKind; ServiceName = text "ServiceName" } }

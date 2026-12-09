@@ -110,7 +110,7 @@ module Discovery =
                         with
                         | :? OperationCanceledException -> ()
                         | :? SocketException as ex ->
-                            warnings.Enqueue(sprintf "SSDP senden auf %O: %A" address ex.SocketErrorCode)
+                            warnings.Enqueue(sprintf "SSDP send on %O: %A" address ex.SocketErrorCode)
                     }
                     try
                         while not deadline.IsCancellationRequested do
@@ -119,12 +119,12 @@ module Discovery =
                     with
                     | :? OperationCanceledException -> ()
                     | :? SocketException as ex ->
-                        warnings.Enqueue(sprintf "SSDP empfangen auf %O: %A" address ex.SocketErrorCode)
+                        warnings.Enqueue(sprintf "SSDP receive on %O: %A" address ex.SocketErrorCode)
                     do! sender
                 finally
                     transport.Close()
             with :? SocketException as ex ->
-                warnings.Enqueue(sprintf "SSDP-Interface %O: %A" address ex.SocketErrorCode)
+                warnings.Enqueue(sprintf "SSDP interface %O: %A" address ex.SocketErrorCode)
         }
         do! addresses |> List.map search |> Task.WhenAll :> Task
         return { Devices = found |> deduplicate; Warnings = List.ofSeq warnings }

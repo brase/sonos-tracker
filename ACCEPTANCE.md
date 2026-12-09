@@ -1,29 +1,27 @@
-# Abnahme
+# Verification
 
-## Automatisierte Prüfung
+## Automated tests
 
-299 Release-Tests bestanden. Sie prüfen unter anderem Gruppenauflösung,
-Deezer-Identität, SQLite-Fortschritt, Kapitelwechsel, Prozesswiederanlauf,
-UPnP-Ereignislücken und die dauerhafte Markierung eines verbrauchten
-Albumstarts.
+The 301 Release tests cover group resolution, Deezer identity, SQLite
+progress, chapter changes, process restart, missing UPnP events, and the
+permanent record of a handled album start.
 
 ```powershell
 dotnet test SonosTrack.slnx -c Release
 ```
 
-## Sonos-LAN
+## Sonos LAN
 
-Der Worker wurde unter Windows mit einem realen Sonos-Gruppenkoordinator
-und einer Deezer-Warteschlange geprüft.
+The worker was tested on Windows with a real Sonos group coordinator and a
+Deezer queue.
 
-- Die lesende Prüfung ordnete einen gespeicherten Titel seiner tatsächlichen
-  Queue-Position zu.
-- Ein manueller Fortsetzen-Aufruf sprang einmal zum gespeicherten Kapitel.
-- Beim Wechsel auf ein anderes Deezer-Album sprang der opt-in Worker einmal
-  zum zuvor bestätigten Kapitel.
-- Nach einem manuellen Rücksprung blieb der gewählte Titel über drei Polls
-  ausgewählt und wurde in SQLite gespeichert. Der Sprungzähler blieb bei 1.
+- The read-only check matched a saved track to its current queue position.
+- A manual resume request skipped to the saved chapter once.
+- When switching to another Deezer album, the opt-in worker skipped to its
+  previously confirmed chapter once.
+- After a manual skip back, the selected chapter stayed selected for three
+  polls and was saved in SQLite. The skip count stayed at one.
 
-Der automatische Start setzt einen bestätigten Albumwechsel voraus. Der
-erneute Start eines bereits laufenden Albums und die Bereitstellung auf
-anderen Betriebssystemen wurden in dieser LAN-Abnahme nicht geprüft.
+Automatic resume requires a confirmed album change. Restarting an album
+that is already playing and deployment to other operating systems were
+outside the scope of this LAN test.

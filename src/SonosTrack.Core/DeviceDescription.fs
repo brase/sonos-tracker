@@ -12,11 +12,11 @@ module DeviceDescription =
         |> Result.bind (fun document ->
             let root = document.Root
             if isNull root || root.Name <> deviceNs + "root" then
-                Error(InvalidResponse "Device Description: UPnP-Namensraum oder root fehlt.")
+                Error(InvalidResponse "Device Description: Missing the UPnP namespace or root element.")
             else
                 let device = root.Element(deviceNs + "device") |> Option.ofObj
                 match device with
-                | None -> Error(InvalidResponse "Device Description: device fehlt.")
+                | None -> Error(InvalidResponse "Device description: Missing the device element.")
                 | Some device ->
                     let read name = XmlParsing.value (deviceNs + name) device
                     match read "UDN", read "deviceType" with
@@ -32,7 +32,7 @@ module DeviceDescription =
                             | None -> Some location
                             | Some value -> XmlParsing.httpUri None value
                         match baseUri with
-                        | None -> Error(InvalidResponse "Device Description: URLBase ist ungueltig.")
+                        | None -> Error(InvalidResponse "Device Description: Invalid URLBase.")
                         | Some baseUri ->
                             let service name =
                                 device.Descendants(deviceNs + "service")
@@ -47,7 +47,7 @@ module DeviceDescription =
                                  DescriptionUrl = location; AvTransport = service "AVTransport"
                                  ZoneGroupTopology = service "ZoneGroupTopology"; ParentPlayerId = None
                                  Role = RegularPlayer }
-                    | _ -> Error(InvalidResponse "Device Description: Sonos-ZonePlayer oder gueltige UDN fehlt."))
+                    | _ -> Error(InvalidResponse "Device Description: Missing a Sonos ZonePlayer or a valid UDN."))
 
     let load (client: HttpClient) (timeout: TimeSpan) (device: DiscoveredDevice) (ct: CancellationToken) =
         let rec attempt remaining = task {
@@ -65,7 +65,7 @@ module DeviceDescription =
                         return parse device.Location xml, false
                 with
                 | :? OperationCanceledException -> return Error(ReadError.Timeout "Device Description"), true
-                | :? HttpRequestException -> return Error(NetworkError "Device Description: HTTP-Verbindung fehlgeschlagen."), true
+                | :? HttpRequestException -> return Error(NetworkError "Device Description: HTTP connection failed."), true
             }
             if retryable && remaining > 0 && not ct.IsCancellationRequested then return! attempt (remaining - 1)
             else return result

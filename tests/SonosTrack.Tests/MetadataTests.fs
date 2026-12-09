@@ -26,7 +26,7 @@ module MetadataTests =
         Assert.Equal(Some 17, track.QueuePosition)
         Assert.Equal(Some(TimeSpan(0, 4, 5)), track.Position)
         Assert.Equal(Some(TimeSpan(1, 2, 3)), track.Duration)
-        Assert.Equal("Unbekannt", track.Source.Kind)
+        Assert.Equal("Unknown", track.Source.Kind)
         Assert.Empty warnings
 
     [<Theory>]

@@ -19,7 +19,7 @@ module XmlParsing =
             use input = new StringReader(xml)
             use reader = XmlReader.Create(input, settings)
             Ok(XDocument.Load reader)
-        with :? XmlException -> Error(InvalidResponse "Ungueltiges XML in der Geraeteantwort.")
+        with :? XmlException -> Error(InvalidResponse "Invalid XML in the device response.")
 
     let value (name: XName) (element: XElement) =
         element.Element(name) |> Option.ofObj |> Option.bind (fun e -> nonEmpty e.Value)

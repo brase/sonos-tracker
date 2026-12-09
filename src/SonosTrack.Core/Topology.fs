@@ -26,7 +26,7 @@ module Topology =
         |> Result.bind (fun document ->
             let root = document.Root
             if isNull root || (root.Name <> XName.Get "ZoneGroupState" && root.Name <> XName.Get "ZoneGroups") then
-                Error(InvalidResponse "GetZoneGroupState: ZoneGroupState/ZoneGroups fehlt.")
+                Error(InvalidResponse "GetZoneGroupState: Missing ZoneGroupState or ZoneGroups.")
             else
                 let container = root.Element(XName.Get "ZoneGroups") |> Option.ofObj |> Option.defaultValue root
                 let mutable invalid = false
@@ -75,7 +75,7 @@ module Topology =
                 let ids = groups |> List.collect (fun g -> g.Members |> List.map _.Id)
                 if invalid || groups.IsEmpty || (ids |> List.distinct |> List.length) <> ids.Length
                    || (groups |> List.distinctBy _.Id |> List.length) <> groups.Length then
-                    Error(InvalidResponse "GetZoneGroupState: leere, unvollstaendige oder widerspruechliche Gruppenzuordnung.")
+                    Error(InvalidResponse "GetZoneGroupState: Empty, incomplete, or conflicting group membership.")
                 else Ok groups)
 
     let read (client: HttpClient) timeout (player: SonosPlayer) (ct: CancellationToken) = task {
@@ -86,7 +86,7 @@ module Topology =
             return response |> Result.bind (fun response ->
                 match XmlParsing.value (XName.Get "ZoneGroupState") response with
                 | Some xml -> parse xml
-                | None -> Error(InvalidResponse "GetZoneGroupState: inneres XML fehlt."))
+                | None -> Error(InvalidResponse "GetZoneGroupState: Missing the embedded XML."))
     }
 
     let members (groups: PlaybackGroup list) = groups |> List.collect _.Members

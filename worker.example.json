@@ -3,6 +3,6 @@
   "catalog": "catalog.json",
   "status": "status.json",
   "logDirectory": "logs",
-  "adapterId": "ADAPTER-ID AUS SONOS-WORKER INTERFACES",
+  "adapterId": "ADAPTER-ID FROM SONOS-WORKER INTERFACES",
   "autoResumePlayers": []
 }

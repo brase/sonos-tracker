@@ -20,6 +20,44 @@ The Windows worker requires the ASP.NET Core 10 runtime. Keep the executable
 and its companion files together. For another platform, publish the worker
 for the target operating system and architecture.
 
+## Run with Docker on Linux
+
+Build the image from the repository root. The build uses the .NET 10 SDK
+supplied by the builder image. The final image runs the worker as the
+non-root `app` user by default.
+
+```sh
+docker build -t sonos-worker:local .
+mkdir -p data
+if [ ! -e data/worker.json ]; then
+  cp worker.example.json data/worker.json
+fi
+docker run --rm --network host sonos-worker:local interfaces
+```
+
+Use host networking on Linux for SSDP discovery and for the optional event
+listener to bind to the LAN interface. Docker Desktop host networking
+provides TCP and UDP access at the transport layer only.
+[Docker host networking](https://docs.docker.com/engine/network/drivers/host/)
+
+Copy the ID of the adapter connected to the Sonos LAN into
+`data/worker.json`. Mount the directory at `/data` to keep the configuration,
+SQLite database, cache, status, and logs when the container is replaced.
+The example uses your Linux UID and GID so it can write to a bind-mounted
+directory you own.
+
+```sh
+docker run -d --name sonos-worker --network host --stop-timeout 25 \
+  --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$PWD/data,target=/data" \
+  sonos-worker:local
+docker exec sonos-worker dotnet /app/sonos-worker.dll status --config /data/worker.json
+```
+
+The worker logs to `data/logs/`. Choose a Docker stop timeout longer than
+`shutdownSeconds` if you raise that setting. Stop the container with
+`docker stop sonos-worker`.
+
 ## Start the worker
 
 ```powershell

@@ -29,6 +29,8 @@ local HTTP. It shows the room name, device ID, playback state, and track.
 
 ## Track playback continuously
 
+For containers, see [Running the worker with Docker](WORKER.md#run-with-docker-on-linux).
+
 Copy [`worker.example.json`](worker.example.json) to `worker.json` in a
 local data directory. Find the LAN adapter ID with `sonos-worker interfaces`
 and enter it in `worker.json`. The worker writes the SQLite database,

@@ -49,16 +49,20 @@ module AlbumStart =
 
     let private groupKey group = Topology.fingerprint [group]
 
-    let detects (now: DateTimeOffset) previous current =
+    let rejectionReason (now: DateTimeOffset) previous current =
         let before, after = previous.Frame, current.Frame
         let latest = max after.QueueChange.ChangedAt after.Source.ChangedAt
-        previous.AlbumId <> current.AlbumId && groupKey previous.Group = groupKey current.Group &&
-        after.Position = 1 && after.State = "PLAYING" &&
-        before.QueueVersion <> after.QueueVersion && before.Source.Value <> after.Source.Value &&
-        after.QueueChange.Sequence > 0u && after.Source.Sequence > 0u &&
-        min after.QueueChange.ChangedAt after.Source.ChangedAt >= previous.ObservedAt &&
-        (after.QueueChange.ChangedAt - after.Source.ChangedAt).Duration() <= TimeSpan.FromSeconds 2. &&
-        now >= latest && now - latest <= maximumAge
+        if previous.AlbumId = current.AlbumId then Some "same_album"
+        elif groupKey previous.Group <> groupKey current.Group then Some "group_changed"
+        elif after.Position <> 1 then Some "not_first_track"
+        elif after.State <> "PLAYING" then Some "not_playing"
+        elif before.QueueVersion = after.QueueVersion then Some "queue_unchanged"
+        elif before.Source.Value = after.Source.Value then Some "source_unchanged"
+        elif after.QueueChange.Sequence = 0u || after.Source.Sequence = 0u then Some "initial_event"
+        elif min after.QueueChange.ChangedAt after.Source.ChangedAt < previous.ObservedAt then Some "event_before_baseline"
+        elif (after.QueueChange.ChangedAt - after.Source.ChangedAt).Duration() > TimeSpan.FromSeconds 2. then Some "events_out_of_sync"
+        elif now < latest || now - latest > maximumAge then Some "event_outside_start_window"
+        else None
 
     let stillSelected now (origin: AlbumBaseline) (latest: AlbumStartFrame) (snapshot: ResumeSnapshot) =
         let start = origin.Frame
@@ -134,11 +138,11 @@ type AutomaticResume(config: Configuration, clock: TimeProvider, log: Operationa
             match transport, queue with
             | Some transport, Some queue ->
                 subscriptions[player.Id] <- { Transport = transport; Queue = queue; Address = player.DescriptionUrl; StartedAt = clock.GetUtcNow() }
-                log.Information "auto_resume_subscribed"
+                log.ResumeSubscription(player.Id, "auto_resume_subscribed", true, true)
             | _ ->
                 for subscription in List.choose id [transport; queue] do do! events.Unsubscribe subscription
-                log.Warning "auto_resume_subscription_failed"
-        | _ -> log.Warning "auto_resume_event_services_missing"
+                log.ResumeSubscription(player.Id, "auto_resume_subscription_failed", transport.IsSome, queue.IsSome)
+        | _ -> log.ResumeSubscription(player.Id, "auto_resume_event_services_missing", false, false)
     }
 
     let isExpired now (room: RoomSubscriptions) =
@@ -178,8 +182,14 @@ type AutomaticResume(config: Configuration, clock: TimeProvider, log: Operationa
                 let changesAlbum = match previous with true, old -> old.AlbumId <> album | _ -> false
                 let retries = if changesAlbum && track.QueuePosition = Some 1 then 4 else 0
                 let! live = readFrame id room track retries ct
+                if live.IsNone then log.ResumeDecision(id, "event_frame_unavailable")
                 return live |> Option.map (fun frame -> album, frame)
-            | _ -> return None
+            | None, _ ->
+                log.ResumeDecision(id, "album_identity_unverified")
+                return None
+            | _ ->
+                log.ResumeDecision(id, "playback_observation_not_ready")
+                return None
         }
         match current with
         | None ->
@@ -189,7 +199,10 @@ type AutomaticResume(config: Configuration, clock: TimeProvider, log: Operationa
         | Some (album, live) ->
             let! group = tryGroup row.Player observation ct
             match group with
-            | None -> baselines.Remove id |> ignore; return false
+            | None ->
+                log.ResumeDecision(id, "group_unconfirmed")
+                baselines.Remove id |> ignore
+                return false
             | Some group ->
                 let now = clock.GetUtcNow()
                 let current = { AlbumId = album; Group = group; Frame = live; ObservedAt = observation.ObservedAtUtc }
@@ -197,8 +210,14 @@ type AutomaticResume(config: Configuration, clock: TimeProvider, log: Operationa
                 | true, before when before.AlbumId = album && before.Frame.Source.Value <> live.Source.Value
                                     && now - live.Source.ChangedAt <= TimeSpan.FromSeconds 2. -> ()
                 | _ -> baselines[id] <- current
+                let rejection =
+                    match previous with
+                    | false, _ -> Some "baseline_missing"
+                    | true, before ->
+                        AlbumStart.rejectionReason now before current
+                        |> Option.orElseWith (fun () -> if ct.IsCancellationRequested then Some "capture_cancelled" else None)
                 match previous with
-                | true, before when AlbumStart.detects now before current && not ct.IsCancellationRequested ->
+                | true, _ when rejection.IsNone ->
                     let startId = Guid.NewGuid()
                     let saved = Database.albumProgress options config.Database "deezer" (album.ToString(CultureInfo.InvariantCulture))
                     match session.ConsumeAlbumStart(startId, id, album, now, ct) with
@@ -208,13 +227,14 @@ type AutomaticResume(config: Configuration, clock: TimeProvider, log: Operationa
                             let guard snapshot =
                                 frame id room |> Option.exists (fun latest -> AlbumStart.stillSelected (clock.GetUtcNow()) current latest snapshot)
                             let outcome = Resume.runAutomatic ignore clock config.LanTimeout row.Player group target guard ct
-                            log.AutomaticResume(id, album, live.QueueVersion, outcome.Status, outcome.SeekAttempts)
+                            log.AutomaticResume(id, album, live.QueueVersion, outcome.Status, outcome.SeekAttempts,
+                                                reason = outcome.Message, ?queuePosition = Option.ofNullable outcome.QueuePosition)
                             return outcome.SeekAttempts > 0
                         | Ok None -> log.AutomaticResume(id, album, live.QueueVersion, "no_progress", 0); return false
                         | Error _ -> log.AutomaticResume(id, album, live.QueueVersion, "progress_unavailable", 0); return false
                     | _ -> log.AutomaticResume(id, album, live.QueueVersion, "claim_failed", 0); return false
                 | true, before when before.AlbumId <> album ->
-                    log.AutomaticResume(id, album, live.QueueVersion, "unconfirmed_start", 0)
+                    log.AutomaticResume(id, album, live.QueueVersion, "unconfirmed_start", 0, ?reason = rejection)
                     return false
                 | false, _ ->
                     log.AutomaticResume(id, album, live.QueueVersion, "baseline", 0)
@@ -233,7 +253,9 @@ type AutomaticResume(config: Configuration, clock: TimeProvider, log: Operationa
             for id in config.AutoResumePlayers do
                 let now = clock.GetUtcNow()
                 match Map.tryFind id batch.Coordinators with
-                | None -> do! drop events id
+                | None ->
+                    log.ResumeDecision(id, "configured_coordinator_not_observed")
+                    do! drop events id
                 | Some row ->
                     match subscriptions.TryGetValue id with
                     | true, room when room.Address = row.Player.DescriptionUrl && not (isExpired now room) ->
@@ -241,7 +263,9 @@ type AutomaticResume(config: Configuration, clock: TimeProvider, log: Operationa
                         | Some observation ->
                             let! jumped = inspect session id row observation room ct
                             if jumped then moved.Add id
-                        | None -> baselines.Remove id |> ignore
+                        | None ->
+                            log.ResumeDecision(id, "playback_observation_missing")
+                            baselines.Remove id |> ignore
                     | _ ->
                         do! drop events id
                         if not ct.IsCancellationRequested && (retries.TryGetValue id |> function true, retry -> now >= retry | _ -> true) then

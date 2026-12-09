@@ -28,19 +28,19 @@ module AutomaticResumeTests =
 
     [<Fact>]
     let newAlbumRequiresQueueAndSourceChangeToAnInitialTrack () =
-        Assert.True(AlbumStart.detects now previous started)
-        Assert.False(AlbumStart.detects now started started)
+        Assert.Equal(None, AlbumStart.rejectionReason now previous started)
         let invalid =
-            [ { started with AlbumId = previous.AlbumId }
-              { started with Group = { group with Id = "new-group" } }
-              { started with Frame = { started.Frame with State = "PAUSED_PLAYBACK" } }
-              { started with Frame = { started.Frame with Position = 3 } }
-              { started with Frame = { started.Frame with QueueVersion = previous.Frame.QueueVersion } }
-              { started with Frame = { started.Frame with Source = previous.Frame.Source } }
-              { started with Frame = { started.Frame with QueueChange = field "7" 0u -1. } }
-              { started with Frame = { started.Frame with Source = field "new" 1u -5. } } ]
-        for sample in invalid do Assert.False(AlbumStart.detects now previous sample)
-        Assert.False(AlbumStart.detects (now.AddSeconds 30.) previous started)
+            [ "same_album", { started with AlbumId = previous.AlbumId }
+              "group_changed", { started with Group = { group with Id = "new-group" } }
+              "not_playing", { started with Frame = { started.Frame with State = "PAUSED_PLAYBACK" } }
+              "not_first_track", { started with Frame = { started.Frame with Position = 3 } }
+              "queue_unchanged", { started with Frame = { started.Frame with QueueVersion = previous.Frame.QueueVersion } }
+              "source_unchanged", { started with Frame = { started.Frame with Source = previous.Frame.Source } }
+              "initial_event", { started with Frame = { started.Frame with QueueChange = field "7" 0u -1. } }
+              "event_before_baseline", { started with Frame = { started.Frame with Source = field "new" 1u -5. } }
+              "events_out_of_sync", { started with Frame = { started.Frame with Source = field "new" 1u 0.; QueueChange = field "7" 1u -3. } } ]
+        for reason, sample in invalid do Assert.Equal(Some reason, AlbumStart.rejectionReason now previous sample)
+        Assert.Equal(Some "event_outside_start_window", AlbumStart.rejectionReason (now.AddSeconds 30.) previous started)
 
     [<Fact>]
     let checksBothTheCurrentEventAndTheRealQueueBeforeSeek () =
@@ -82,7 +82,7 @@ module AutomaticResumeTests =
         Assert.True(stream.Bind("uuid:transport"))
         let transport = stream.Read() |> Option.get
         let value = AlbumStart.tryFrame room transport (Map.ofList ["UpdateID", field "7" 0u -1.]) |> Option.get
-        Assert.False(AlbumStart.detects now previous { started with Frame = value })
+        Assert.Equal(Some "initial_event", AlbumStart.rejectionReason now previous { started with Frame = value })
         Assert.False(stream.Bind("uuid:other"))
         Assert.True(stream.Read().IsNone)
 

@@ -5,5 +5,7 @@
   "logDirectory": "logs",
   "adapterId": "ADAPTER-ID FROM SONOS-WORKER INTERFACES",
   "adapterIpv4": null,
+  "logLevel": "Information",
+  "logToConsole": true,
   "autoResumePlayers": []
 }

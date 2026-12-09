@@ -60,6 +60,7 @@ type WorkerSettings() =
     member val LogSizeBytes = 10L * 1024L * 1024L with get, set
     member val LogFiles = 5 with get, set
     member val LogLevel = "Information" with get, set
+    member val LogToConsole = true with get, set
     member val AutoResumePlayers : string array = [||] with get, set
 
 type Configuration = {
@@ -67,7 +68,7 @@ type Configuration = {
     AdapterId: string; AdapterIpv4: IPAddress option
     Poll: TimeSpan; Discovery: TimeSpan; DiscoveryWindow: TimeSpan; LanTimeout: TimeSpan; CaptureBudget: TimeSpan
     Backoff: CatalogPolicy; SqliteTimeout: int; StorageBudget: TimeSpan; Shutdown: TimeSpan; Heartbeat: TimeSpan
-    LogSizeBytes: int64; LogFiles: int; Debug: bool; AutoResumePlayers: Set<string>
+    LogSizeBytes: int64; LogFiles: int; Debug: bool; LogToConsole: bool; AutoResumePlayers: Set<string>
 }
 
 module Configuration =
@@ -147,7 +148,7 @@ module Configuration =
                  CaptureBudget = seconds config.CaptureBudgetSeconds; SqliteTimeout = config.SqliteTimeoutSeconds
                  StorageBudget = seconds config.StorageBudgetSeconds; Shutdown = seconds config.ShutdownSeconds
                  Heartbeat = seconds config.HeartbeatSeconds; LogSizeBytes = config.LogSizeBytes; LogFiles = config.LogFiles
-                 Debug = config.LogLevel = "Debug"
+                 Debug = config.LogLevel = "Debug"; LogToConsole = config.LogToConsole
                  AutoResumePlayers = config.AutoResumePlayers |> Array.map SonosTrack.Identity.normalize |> Set.ofArray
                  Backoff = { InitialDelay = seconds config.BackoffInitialSeconds; MaxDelay = seconds config.BackoffMaxSeconds
                              CandidateDelay = seconds config.CandidateDelaySeconds } }

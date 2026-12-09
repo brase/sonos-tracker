@@ -4,5 +4,6 @@
   "status": "status.json",
   "logDirectory": "logs",
   "adapterId": "ADAPTER-ID FROM SONOS-WORKER INTERFACES",
+  "adapterIpv4": null,
   "autoResumePlayers": []
 }

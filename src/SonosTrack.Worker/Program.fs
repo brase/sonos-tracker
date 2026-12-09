@@ -20,7 +20,7 @@ type CaptureService(lifetime: IHostApplicationLifetime, config: Configuration, c
     override _.ExecuteAsync(stoppingToken) = task {
         let clock = TimeProvider.System
         let getAdapter () =
-            try Adapters.list () |> Adapters.find config.AdapterId |> Adapters.address
+            try Adapters.list () |> Adapters.find config.AdapterId |> Adapters.address config.AdapterIpv4
             with :? NetworkInformationException -> Error "adapter_unavailable"
         let openSession () =
             Session.openLive { CommandTimeoutSeconds = config.SqliteTimeout }
@@ -67,6 +67,10 @@ module Program =
         Console.WriteLine "sonos-worker interfaces | (validate | run | status) --config FILE"
         Console.WriteLine "sonos-worker (resume | resume-check) --config FILE --player DEVICE-ID --album DEEZER-ALBUM-ID [--debug]"
 
+    let private adapterProblem = function
+        | "adapter_address_unavailable" -> "The configured IPv4 address is not assigned to the selected LAN adapter."
+        | _ -> "The selected LAN adapter is currently unavailable."
+
     let private resume checkOnly path (player: string) album debug =
         let timer = Stopwatch.StartNew()
         let trace message =
@@ -81,7 +85,7 @@ module Program =
         | Ok config, Some albumId ->
             match Configuration.validateAdapter config (Adapters.list ()) with
             | Error message -> invalid message
-            | Ok (Error _) -> Console.Error.WriteLine "The selected LAN adapter is currently unavailable."; 4
+            | Ok (Error reason) -> Console.Error.WriteLine(adapterProblem reason); 4
             | Ok (Ok address) ->
                 let mode = if checkOnly then "read-only" else "resume"
                 trace $"Mode: {mode}. LAN adapter ready. Time budget: {config.CaptureBudget.TotalSeconds}s."
@@ -122,7 +126,7 @@ module Program =
                     | Ok outcome when command = "validate" ->
                         match outcome with
                         | Ok address -> Console.WriteLine("Configuration is valid. Current IPv4 address: " + string address)
-                        | Error _ -> Console.WriteLine "Configuration is valid. The selected adapter is currently unavailable."
+                        | Error reason -> Console.WriteLine("Configuration is valid. " + adapterProblem reason)
                         0
                     | Ok _ -> (run config).GetAwaiter().GetResult()
             | _ -> help (); 2

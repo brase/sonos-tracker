@@ -78,10 +78,12 @@ Then validate the configuration and run the worker.
 & $worker run --config $config
 ```
 
-Relative paths are resolved against the configuration file. If DHCP changes
-the adapter's IPv4 address, the worker uses the new address. An unavailable
-adapter or multiple IPv4 addresses appear in the status. On startup, the
-worker creates its data directories and checks write access.
+Relative paths are resolved against the configuration file. With a single
+IPv4 address on the adapter, the worker follows DHCP changes. If the
+adapter has multiple IPv4 addresses, set `adapterIpv4` to the address
+connected to the Sonos LAN, such as `"192.0.2.10"`. The worker waits for
+that address if it becomes unavailable. On startup, it creates its data
+directories and checks write access.
 
 The example configuration uses defaults. You can override `pollSeconds`,
 `discoverySeconds`, `discoveryWindowSeconds`, `lanTimeoutSeconds`,

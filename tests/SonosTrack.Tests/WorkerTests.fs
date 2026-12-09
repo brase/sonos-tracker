@@ -53,11 +53,28 @@ module WorkerTests =
         let addresses = [|IPAddress.Parse "192.0.2.1"; IPAddress.Parse "192.0.2.2"|]
         Assert.True(Configuration.validateAdapter config [|{ Id = "test"; Name = "LAN"; Active = true; Addresses = addresses }|] |> Result.isError)
 
+    [<Fact>]
+    let configurationSelectsAnExplicitAddressOnTheChosenAdapter () =
+        use temp = new StorageTests.TestDatabase()
+        let path = settings (workdir temp)
+        let json = File.ReadAllText path
+        File.WriteAllText(path, json.Replace("\"adapterId\":\"test\"", "\"adapterId\":\"test\",\"adapterIpv4\":\"192.0.2.2\""))
+        let config = Configuration.load path |> unwrap
+        let first = IPAddress.Parse "192.0.2.1"
+        let preferred = IPAddress.Parse "192.0.2.2"
+        let adapter = { Id = "test"; Name = "LAN"; Active = true; Addresses = [|first; preferred|] }
+        Assert.Equal(Some preferred, config.AdapterIpv4)
+        Assert.Equal(Ok(Ok preferred), Configuration.validateAdapter config [|adapter|])
+        let unavailable = { adapter with Addresses = [|first|] }
+        Assert.Equal(Ok(Error "adapter_address_unavailable"), Configuration.validateAdapter config [|unavailable|])
+
     [<Theory>]
     [<InlineData("catalog.json", "catalog.json", "")>]
     [<InlineData("tracking.sqlite", "tracking.sqlite-wal", "")>]
     [<InlineData("db", "catalog.json", ",\"captureBudgetSeconds\":1")>]
     [<InlineData("db", "catalog.json", ",\"unknown\":1")>]
+    [<InlineData("db", "catalog.json", ",\"adapterIpv4\":\"::1\"")>]
+    [<InlineData("db", "catalog.json", ",\"adapterIpv4\":\"192.0.2\"")>]
     let configurationRejectsConflictsAndInvalidLimits database catalog extra =
         use temp = new StorageTests.TestDatabase()
         let path = Path.Combine(workdir temp, "worker.json")

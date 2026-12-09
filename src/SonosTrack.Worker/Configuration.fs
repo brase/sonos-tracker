@@ -25,9 +25,12 @@ module Adapters =
 
     let find id adapters = adapters |> Array.tryFind (fun adapter -> adapter.Id = id)
 
-    let address = function
-        | Some { Active = true; Addresses = [|address|] } -> Ok address
-        | Some { Active = true; Addresses = addresses } when addresses.Length > 1 -> Error "adapter_ambiguous"
+    let address preferred adapter =
+        match adapter, preferred with
+        | Some { Active = true; Addresses = addresses }, Some address ->
+            if Array.contains address addresses then Ok address else Error "adapter_address_unavailable"
+        | Some { Active = true; Addresses = [|address|] }, None -> Ok address
+        | Some { Active = true; Addresses = addresses }, None when addresses.Length > 1 -> Error "adapter_ambiguous"
         | _ -> Error "adapter_unavailable"
 
 type WorkerSettings() =
@@ -41,6 +44,7 @@ type WorkerSettings() =
     member val LogDirectory = "" with get, set
     [<JsonRequired>]
     member val AdapterId = "" with get, set
+    member val AdapterIpv4: string = null with get, set
     member val PollSeconds = 5 with get, set
     member val DiscoverySeconds = 60 with get, set
     member val DiscoveryWindowSeconds = 6 with get, set
@@ -59,7 +63,8 @@ type WorkerSettings() =
     member val AutoResumePlayers : string array = [||] with get, set
 
 type Configuration = {
-    Database: string; Catalog: string; Status: string; LogDirectory: string; AdapterId: string
+    Database: string; Catalog: string; Status: string; LogDirectory: string
+    AdapterId: string; AdapterIpv4: IPAddress option
     Poll: TimeSpan; Discovery: TimeSpan; DiscoveryWindow: TimeSpan; LanTimeout: TimeSpan; CaptureBudget: TimeSpan
     Backoff: CatalogPolicy; SqliteTimeout: int; StorageBudget: TimeSpan; Shutdown: TimeSpan; Heartbeat: TimeSpan
     LogSizeBytes: int64; LogFiles: int; Debug: bool; AutoResumePlayers: Set<string>
@@ -126,8 +131,17 @@ module Configuration =
                (config.AutoResumePlayers |> Array.exists (fun id ->
                    String.IsNullOrWhiteSpace id || not (Text.RegularExpressions.Regex.IsMatch(SonosTrack.Identity.normalize id, @"\ARINCON_[A-Z0-9]+\z")))) then
                 invalidArg "autoResumePlayers" "Provide the Sonos device IDs as a list."
+            let adapterIpv4 =
+                match config.AdapterIpv4 with
+                | null -> None
+                | value ->
+                    match IPAddress.TryParse value with
+                    | true, address when address.AddressFamily = AddressFamily.InterNetwork && address.ToString() = value ->
+                        Some address
+                    | _ -> invalidArg "adapterIpv4" "Enter an IPv4 address in dotted-decimal notation."
             let database, cache, status, logs = normalizePaths fullPath config
-            Ok { Database = database; Catalog = cache; Status = status; LogDirectory = logs; AdapterId = config.AdapterId
+            Ok { Database = database; Catalog = cache; Status = status; LogDirectory = logs
+                 AdapterId = config.AdapterId; AdapterIpv4 = adapterIpv4
                  Poll = seconds config.PollSeconds; Discovery = seconds config.DiscoverySeconds
                  DiscoveryWindow = seconds config.DiscoveryWindowSeconds; LanTimeout = seconds config.LanTimeoutSeconds
                  CaptureBudget = seconds config.CaptureBudgetSeconds; SqliteTimeout = config.SqliteTimeoutSeconds
@@ -146,6 +160,6 @@ module Configuration =
         match Adapters.find config.AdapterId adapters with
         | None -> Error "No network adapter on this computer matches the configured ID."
         | Some adapter ->
-            match Adapters.address (Some adapter) with
-            | Error "adapter_ambiguous" -> Error "The selected adapter has multiple IPv4 addresses."
+            match Adapters.address config.AdapterIpv4 (Some adapter) with
+            | Error "adapter_ambiguous" -> Error "The selected adapter has multiple IPv4 addresses. Set adapterIpv4 to the Sonos LAN address."
             | state -> Ok state

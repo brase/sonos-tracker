@@ -1,0 +1,6 @@
+*
+!NuGet.Config
+!src/
+!src/**
+**/bin/
+**/obj/

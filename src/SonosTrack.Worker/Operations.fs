@@ -5,6 +5,7 @@ open System.Diagnostics
 open System.IO
 open System.Text.Json
 open Serilog
+open Serilog.Core
 open Serilog.Debugging
 open Serilog.Events
 open Serilog.Formatting.Json
@@ -124,9 +125,25 @@ module Status =
         | :? FileNotFoundException | :? DirectoryNotFoundException -> Error "No status file has been written yet."
         | :? IOException | :? UnauthorizedAccessException | :? JsonException -> Error "The status file is unreadable."
 
+type private ConsoleJsonSink(output: TextWriter) =
+    let formatter = JsonFormatter()
+
+    interface ILogEventSink with
+        member _.Emit logEvent =
+            use line = new StringWriter()
+            formatter.Format(logEvent, line)
+            output.Write(line.ToString())
+
 /// SelfLog may include I/O exception details. Report only a fixed code to the operator.
-type OperationalLog(config: Configuration, clock: TimeProvider) =
-    let mutable logger: Serilog.Core.Logger option = None
+type OperationalLog(config: Configuration, clock: TimeProvider, ?console: TextWriter) =
+    let minimum = if config.Debug then LogEventLevel.Debug else LogEventLevel.Information
+    let consoleLogger =
+        if config.LogToConsole then
+            let sink = ConsoleJsonSink(defaultArg console Console.Out)
+            Some(LoggerConfiguration().MinimumLevel.Is(minimum).WriteTo.Sink(sink).CreateLogger())
+        else None
+
+    let mutable logger: Logger option = None
     let mutable sinkFailed = false
     let mutable mutedAt: int64 option = None
     let mutable failures = 0L
@@ -139,13 +156,12 @@ type OperationalLog(config: Configuration, clock: TimeProvider) =
         with :? IOException | :? UnauthorizedAccessException -> sinkFailed <- true
 
     let create () =
-        let minimum = if config.Debug then LogEventLevel.Debug else LogEventLevel.Information
         LoggerConfiguration().MinimumLevel.Is(minimum).WriteTo.File(
             JsonFormatter(), Path.Combine(config.LogDirectory, "worker.jsonl"),
             fileSizeLimitBytes = Nullable config.LogSizeBytes, rollOnFileSizeLimit = true,
             retainedFileCountLimit = Nullable config.LogFiles).CreateLogger()
 
-    let write action =
+    let writeFile action =
         if mutedAt |> Option.forall (fun timestamp -> clock.GetElapsedTime(timestamp) >= config.Heartbeat) then
             sinkFailed <- false
             try
@@ -163,6 +179,11 @@ type OperationalLog(config: Configuration, clock: TimeProvider) =
                 faulted <- false
                 mutedAt <- None
 
+    let write action =
+        consoleLogger |> Option.iter (fun log -> action (log :> ILogger))
+        // A failing or muted file sink must not hide the console diagnostics.
+        writeFile action
+
     let display (text: string) =
         // Keep individual structured entries bounded even with unusually long display names.
         if String.IsNullOrEmpty text then "" else text.Substring(0, min 128 text.Length)
@@ -175,20 +196,49 @@ type OperationalLog(config: Configuration, clock: TimeProvider) =
     member _.Information(code: string) = write (fun log -> log.Information("{Code}", code))
     member _.Warning(code: string) = write (fun log -> log.Warning("{Code}", code))
 
-    member _.AutomaticResume(coordinator: string, album: int64, version: uint32, status: string, seekAttempts: int) =
-        write (fun log -> log.Information("auto_resume {Coordinator} {AlbumId} {QueueVersion} {Status} {SeekAttempts}",
-                                          coordinator, album, version, status, seekAttempts))
+    member _.Transition(previous: string, current: string, code: string option) =
+        let level = if code.IsSome then LogEventLevel.Warning else LogEventLevel.Information
+        write (fun log -> log.Write(level, "worker_state {PreviousState} {State} {Code}",
+                                    previous, current, Option.toObj code))
 
-    member _.Poll (batch: CaptureBatch) =
+    member _.Started() =
+        write (fun log -> log.Information("worker_start {PollSeconds} {DiscoverySeconds} {AutoResumePlayers} {Debug}",
+                                          config.Poll.TotalSeconds, config.Discovery.TotalSeconds, config.AutoResumePlayers.Count, config.Debug))
+
+    member _.Discovery(inventory: SonosTrack.Inventory) =
         if config.Debug then
-            write (fun log -> log.Debug("poll {ReachableGroups} {PlaybackIncomplete} {UnresolvedIdentity} {CatalogRequests}",
-                                        batch.ReachableGroups, batch.PlaybackIncomplete, batch.UnresolvedIdentity, batch.CatalogRequests))
+            let verified = inventory.Devices |> List.sumBy (fun device -> if Result.isOk device.Player then 1 else 0)
+            write (fun log -> log.Debug("discovery {DeviceResponses} {VerifiedDevices} {Warnings} {DeadlineExceeded}",
+                                        inventory.Devices.Length, verified, inventory.Warnings.Length, inventory.DeadlineExceeded))
+
+    member _.ResumeSubscription(coordinator: string, code: string, transportSubscribed: bool, queueSubscribed: bool) =
+        let level = if transportSubscribed && queueSubscribed then LogEventLevel.Information else LogEventLevel.Warning
+        write (fun log -> log.Write(level, "{Code} {Coordinator} {TransportSubscribed} {QueueSubscribed}",
+                                    code, coordinator, transportSubscribed, queueSubscribed))
+
+    member _.ResumeDecision(coordinator: string, reason: string) =
+        if config.Debug then
+            write (fun log -> log.Debug("auto_resume_check {Coordinator} {Reason}", coordinator, reason))
+
+    member _.AutomaticResume(coordinator: string, album: int64, version: uint32, status: string, seekAttempts: int,
+                             ?reason: string, ?queuePosition: int) =
+        write (fun log -> log.Information(
+            "auto_resume {Coordinator} {AlbumId} {QueueVersion} {Status} {SeekAttempts} {Reason} {QueuePosition}",
+            coordinator, album, version, status, seekAttempts, Option.toObj reason, Option.toNullable queuePosition))
+
+    member _.Poll(batch: CaptureBatch, elapsed: TimeSpan) =
+        if config.Debug then
+            write (fun log -> log.Debug(
+                "poll {ReachableGroups} {PlaybackIncomplete} {UnresolvedIdentity} {CatalogRequests} {CatalogFailures} {CatalogDeferred} {DeviceErrors} {CaptureMilliseconds}",
+                batch.ReachableGroups, batch.PlaybackIncomplete, batch.UnresolvedIdentity, batch.CatalogRequests,
+                batch.LookupFailures, batch.CatalogDeferred, batch.DeviceErrors, int64 elapsed.TotalMilliseconds))
 
     member _.Event(event: PlaybackEvent) =
         let album = event.Metadata |> Option.bind _.Album |> Option.defaultValue "" |> display
         let title = event.Metadata |> Option.bind _.Title |> Option.defaultValue "" |> display
         let rooms = event.Rooms |> Seq.truncate 4 |> Seq.map display |> Seq.toArray
-        write (fun log -> log.Information("track_committed {Sequence} {ObservedAtUtc} {Album} {Title} {Rooms}",
+        // Keep listening history in the local rotating log.
+        writeFile (fun log -> log.Information("track_committed {Sequence} {ObservedAtUtc} {Album} {Title} {Rooms}",
                                           event.Sequence, event.ObservedAtUtc, album, title, rooms))
 
     member _.Heartbeat(status: WorkerStatus) =
@@ -199,3 +249,4 @@ type OperationalLog(config: Configuration, clock: TimeProvider) =
         member _.Dispose() =
             close ()
             SelfLog.Disable()
+            consoleLogger |> Option.iter _.Dispose()

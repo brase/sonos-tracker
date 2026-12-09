@@ -41,6 +41,11 @@ type ResumeReport = {
 }
 
 module Resume =
+    let private soapCode (code: string) =
+        match Int32.TryParse(code, NumberStyles.None, CultureInfo.InvariantCulture) with
+        | true, number -> number.ToString(CultureInfo.InvariantCulture)
+        | _ -> "unknown"
+
     let private traceFailure trace operation = function
         | Ok _ -> ()
         | Error error ->
@@ -107,7 +112,7 @@ module Resume =
         match started with
         | Ok () -> return { sent with Status = "resumed"; Message = "Selected the saved chapter. Sonos acknowledged Play." }
         | Error(SoapFault(code, _)) ->
-            return { sent with Status = "selected"; Message = $"Selected the chapter. Sonos rejected Play (UPnP {code})." }
+            return { sent with Status = "selected"; Message = $"Selected the chapter. Sonos rejected Play (UPnP {soapCode code})." }
         | Error _ ->
             return { sent with Status = "uncertain"; Message = "Selected the chapter. The result of Play is uncertain." }
     }
@@ -181,7 +186,7 @@ module Resume =
                     let sent = { outcome with SeekAttempts = 1 }
                     match jumped with
                     | Error(SoapFault(code, _)) ->
-                        return { sent with Message = $"Sonos rejected the chapter skip (UPnP {code})." }
+                        return { sent with Message = $"Sonos rejected the chapter skip (UPnP {soapCode code})." }
                     | Error _ ->
                         return { sent with Status = "uncertain"; Message = "The result of the chapter skip is uncertain. The request has ended." }
                     | Ok () ->

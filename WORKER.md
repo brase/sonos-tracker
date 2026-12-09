@@ -54,9 +54,12 @@ docker run -d --name sonos-worker --network host --stop-timeout 25 \
 docker exec sonos-worker dotnet /app/sonos-worker.dll status --config /data/worker.json
 ```
 
-The worker logs to `data/logs/`. Choose a Docker stop timeout longer than
-`shutdownSeconds` if you raise that setting. Stop the container with
-`docker stop sonos-worker`.
+Watch live diagnostics with `docker logs --tail 100 --follow sonos-worker`.
+For a TrueNAS app, open **Apps → Installed**, select the app, and use
+**View Logs** for the worker under **Workloads**. The bind-mounted
+`data/logs/` directory also keeps the rotating logs across container restarts.
+Choose a Docker stop timeout longer than `shutdownSeconds` if you raise
+that setting. Stop the container with `docker stop sonos-worker`.
 
 ## Start the worker
 
@@ -89,10 +92,30 @@ The example configuration uses defaults. You can override `pollSeconds`,
 `discoverySeconds`, `discoveryWindowSeconds`, `lanTimeoutSeconds`,
 `captureBudgetSeconds`, `backoffInitialSeconds`, `backoffMaxSeconds`,
 `candidateDelaySeconds`, `sqliteTimeoutSeconds`, `storageBudgetSeconds`,
-`shutdownSeconds`, `heartbeatSeconds`, `logSizeBytes`, `logFiles`, and
-`logLevel`. Restart the worker for configuration changes to take effect.
-Set `"logLevel": "Debug"` to log each capture cycle. The default retains up
-to five JSON log files of about 10 MiB each.
+`shutdownSeconds`, `heartbeatSeconds`, `logSizeBytes`, `logFiles`,
+`logLevel`, and `logToConsole`. Restart the worker for configuration changes
+to take effect.
+
+## Diagnose the worker
+
+The worker writes JSON lines to stdout and to rotating `worker*.jsonl`
+files in `logDirectory`. The file log retains up to five files of about
+10 MiB each by default. Docker controls retention of the stdout stream.
+Set `"logToConsole": false` to keep operational events in the file log.
+
+At the default `Information` level, look for `worker_start`,
+`worker_state`, the periodic `heartbeat`, and `auto_resume` events.
+Resume results include the coordinator device ID, Deezer album ID, queue
+version, outcome, and seek count. For a verified target they also include
+its queue position when known. An unconfirmed album start includes the
+first condition that failed, such as `queue_unchanged`.
+
+Set `"logLevel": "Debug"` to add discovery counts, poll timing, and per-room
+resume checks such as `event_frame_unavailable` or
+`configured_coordinator_not_observed`. Switch back to `Information` after
+capturing the issue. Track titles and room names from committed playback
+events appear only in the file log. Review device and album IDs before
+sharing logs.
 
 ## Check status and stop the worker
 

@@ -47,6 +47,8 @@ module WorkerTests =
         let config = Configuration.load path |> unwrap
         Assert.Equal(Path.Combine(directory, "nested", "tracking.sqlite"), config.Database)
         Assert.Equal(seconds 5, config.Poll)
+        Assert.True config.LogToConsole
+        Assert.False config.Debug
         Assert.Equal<string>([|path|], Directory.GetFileSystemEntries directory)
         Assert.Equal(Ok(Error "adapter_unavailable"),
                      Configuration.validateAdapter config [|{ Id = "test"; Name = "LAN"; Active = false; Addresses = [||] }|])
@@ -410,15 +412,43 @@ module WorkerTests =
         Assert.Equal(JsonValueKind.String, root.GetProperty("worker").GetProperty("lastPollUtc").ValueKind)
         Assert.Equal(JsonValueKind.Null, root.GetProperty("worker").GetProperty("lastCommitUtc").ValueKind)
 
+    [<Theory>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    let consoleEmitsStructuredDiagnosticsWithoutListeningHistory debug =
+        use temp = new StorageTests.TestDatabase()
+        let config = settings (workdir temp) |> Configuration.load |> unwrap
+        Directory.CreateDirectory config.LogDirectory |> ignore
+        use output = new StringWriter()
+        use writer = StorageTests.openWriter temp.Path
+        let saved = StorageTests.apply writer [StorageTests.single "1" 0.]
+        do
+            use log = new OperationalLog({ config with Debug = debug }, TimeProvider.System, console = output)
+            log.Started()
+            log.ResumeDecision("RINCON_TEST", "event_frame_unavailable")
+            log.AutomaticResume("RINCON_TEST", 42L, 7u, "unconfirmed_start", 0, reason = "queue_unchanged")
+            log.Event(Assert.Single saved.Events)
+        let entries = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+        Assert.Equal((if debug then 3 else 2), entries.Length)
+        use outcome = JsonDocument.Parse entries[entries.Length - 1]
+        let decision = outcome.RootElement.GetProperty("Properties")
+        Assert.Equal("RINCON_TEST", decision.GetProperty("Coordinator").GetString())
+        Assert.Equal("queue_unchanged", decision.GetProperty("Reason").GetString())
+        Assert.DoesNotContain("track_committed", output.ToString())
+        let files = Directory.GetFiles(config.LogDirectory, "*.jsonl") |> Array.map File.ReadAllText |> String.concat ""
+        Assert.Contains("track_committed", files)
+
     [<Fact>]
     let rotationRetainsBoundedParseableJsonFiles () =
         use temp = new StorageTests.TestDatabase()
         let config = settings (workdir temp) |> Configuration.load |> unwrap
         Directory.CreateDirectory config.LogDirectory |> ignore
+        use output = new StringWriter()
         do
-            use log = new OperationalLog(config, TimeProvider.System)
+            use log = new OperationalLog({ config with LogToConsole = false }, TimeProvider.System, console = output)
             for _ in 1..100 do log.Information (String('x', 250))
             Assert.False log.Faulted
+        Assert.Equal("", output.ToString())
         let files = Directory.GetFiles(config.LogDirectory, "*.jsonl")
         Assert.Equal(3, files.Length)
         for path in files do
@@ -432,11 +462,15 @@ module WorkerTests =
         use temp = new StorageTests.TestDatabase()
         let config = settings (workdir temp) |> Configuration.load |> unwrap
         Directory.CreateDirectory(Path.Combine(config.LogDirectory, "worker.jsonl")) |> ignore
-        use log = new OperationalLog(config, TimeProvider.System)
+        use output = new StringWriter()
+        use log = new OperationalLog(config, TimeProvider.System, console = output)
         use writer = StorageTests.openWriter temp.Path
         let saved = StorageTests.apply writer [StorageTests.single "1" 0.]
         log.Event(Assert.Single saved.Events)
         Assert.True log.Faulted
+        Assert.Equal(1L, log.Failures)
+        log.Warning "test_file_sink_muted"
+        Assert.Contains("test_file_sink_muted", output.ToString())
         Assert.Equal(1L, log.Failures)
         Assert.Empty((StorageTests.apply writer [StorageTests.single "1" 5.]).Events)
         Assert.Single(Database.listProgress temp.Path |> unwrap) |> ignore

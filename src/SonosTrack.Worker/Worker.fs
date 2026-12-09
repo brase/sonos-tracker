@@ -43,10 +43,7 @@ type private Reporter(config: Configuration, clock: TimeProvider, log: Operation
 
     member _.Transition state error =
         if status.State <> state || status.LastError <> error then
-            match error with
-            | Some code -> log.Warning code
-            | None when status.LastError.IsSome -> log.Information "capture_recovered"
-            | None -> log.Information state
+            log.Transition(status.State, state, error)
         status <- { status with State = state; LastError = error }
 
     member _.Publish() =
@@ -181,6 +178,7 @@ module Worker =
                             report.Update(fun status -> { status with LastDiscoveryUtc = Some startedAt; Discoveries = status.Discoveries + 1L })
                             discoveryDue <- started + config.Discovery
                             let! discovered = session.Discover [ address ] config.DiscoveryWindow config.LanTimeout deadline.Token
+                            log.Discovery discovered
                             let merged = Inventory.merge inventory discovered
                             inventory <- Some merged
                             return { merged with ObservedAt = utc () }
@@ -204,7 +202,7 @@ module Worker =
                                   CatalogRetryUtc = batch.CatalogWait |> Option.map (fun wait -> utc () + wait)
                                   PlaybackIncompleteCycles = status.PlaybackIncompleteCycles + (if batch.PlaybackIncomplete then 1L else 0L)
                                   LastPollUtc = if batch.ReachableGroups > 0 then Some(utc ()) else status.LastPollUtc })
-                log.Poll batch
+                log.Poll(batch, elapsed () - started)
                 if batch.ReachableGroups > 0 then
                     lanBackoff <- TimeSpan.Zero
                     let hasReady = batch.Observations |> List.exists (fun row -> row.Quality = Ready)
@@ -250,7 +248,7 @@ module Worker =
                 exitCode
             try
                 report.Publish()
-                log.Information "worker_start"
+                log.Started()
                 let! opened =
                     StorageRetry.run clock config.StorageBudget
                         (fun () ->
